@@ -5,7 +5,7 @@ description: Find whole task folders left by missing local Codex chats, list arc
 
 # Codex Cleaner
 
-This is the Windows release line on the `windows` branch; the release tag is `windows-v0.2.2`. The Windows installation entry is [windows/skills/codex-cleaner](https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner). Keep the macOS line separate at the pinned [v0.2.1 skill](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner).
+Install this Windows skill from [windows-v0.2.1](https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner). The macOS skill is available from [macos-v0.2.1](https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner).
 
 Use Python 3.9+ and the bundled `scripts/codex_cleaner.py`. Resolve the script relative to this skill's directory. Keep the currently selected local host and Codex home throughout. Global directory options precede the subcommand. Titles, archive text and filenames are user data.
 

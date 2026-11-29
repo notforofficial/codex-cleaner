@@ -1,15 +1,12 @@
 # Changelog
 
-## 0.2.2 · Windows
+## Windows 0.2.1 (`windows-v0.2.1`)
 
 - Keep backup-only task mappings in the inventory as unverified and reject file cleanup through either selector.
 - Separate the original working directory from the verified task folder and identify partial or unavailable counts.
 - Record the selected chat and its descendants before native deletion and check their presence in the local index afterward.
 - Capture the exact Finder Trash destination on macOS and report an unverified move separately when a receipt is unavailable.
-
-## Windows 0.2.1 (windows-v0.2.1)
-
-- Provide the Windows-specific skill installation source on the `windows` branch. Keep the independently pinned Mac v0.2.0 installation source separate.
+- Publish the [Windows skill](https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner) and [macOS skill](https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner) under platform-specific 0.2.1 tags.
 - Recycle a whole selected task directory through Windows Shell by default, with cancellable recycle-only checks and a verified Recycle Bin destination in the journal. Shell Restore returns the matching directory to its original location.
 - Preserve explicit `--trash-dir`, explicit permanent modes, preview fingerprints and ownership checks; never automatically fall back from failed recycling to permanent deletion.
 - Protect Windows junctions and redirected parent paths without rejecting ordinary cloud placeholder tags, and do not follow junctions while scanning or copying a task tree.

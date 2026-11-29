@@ -1,6 +1,6 @@
 # Codex Cleaner 使用示例
 
-本文对应 **Windows 发行线**，发行标签为 `windows-v0.2.2`。Windows 使用 [windows 分支技能入口](https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner)；macOS 使用独立固定的 [v0.2.1 技能入口](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner)。
+本文对应 Windows 0.2.1。请按操作系统选择技能目录。[Windows 技能（windows-v0.2.1）](https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner) · [macOS 技能（macos-v0.2.1）](https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner)
 
 ## 第一次只查看
 
@@ -46,4 +46,4 @@ Windows 项目无法回收、系统试图永久删除或用户取消时，会安
 
 例如：“任务目录在 `E:\Codex`，请以它为根目录运行 `scan` 和 `orphans`，只查看。选中目录后先给我看整个目录进入系统回收站的预览。”默认的 `~/Documents/Codex` 不会自动扫描这个独立根目录。命令行每一步都要把 `--codex-root 'E:\Codex'` 放在子命令之前；目录仍须通过日期结构和归属检查。
 
-[Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) 提供完整 PowerShell 示例：设置现有 Python 与技能路径，运行 `scan`/`orphans`，生成 `clean` 预览，核对 `expect`，再单独执行已确认的计划。
+[Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.zh-CN.md) 提供完整 PowerShell 示例：设置现有 Python 与技能路径，运行 `scan`/`orphans`，生成 `clean` 预览，核对 `expect`，再单独执行已确认的计划。
