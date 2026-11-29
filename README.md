@@ -4,7 +4,7 @@ Find the local task folders left behind after a Codex conversation disappears. P
 
 ## Install the version for this computer
 
-Both platforms use version 0.2.1 and appear as `$codex-cleaner`. The tag prefix identifies the platform. Paste the command for your operating system into a Codex chat on the computer you want to use.
+Both the macOS and Windows releases use version 0.2.1 and run as `$codex-cleaner`. The scripts require Python 3.9 or newer on either platform. Paste the command for your operating system into a Codex chat on that computer.
 
 **macOS 0.2.1** moves whole task folders to Finder Trash by default. [Release tag `macos-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/macos-v0.2.1) · [Mac examples in Chinese](https://github.com/notforofficial/codex-cleaner/blob/macos-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
@@ -18,9 +18,26 @@ $skill-installer install https://github.com/notforofficial/codex-cleaner/tree/ma
 $skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner
 ```
 
-For a manual installation, copy the complete `skills/codex-cleaner` directory from the tag for your operating system into your personal `$CODEX_HOME/skills/` directory. On the next turn, invoke `$codex-cleaner`. Use a different chat to clean an archived chat. The skill runs when you invoke it in a chat.
+For a manual installation, copy the complete `skills/codex-cleaner` directory from your platform’s tag into `$CODEX_HOME/skills/`. The default location is `~/.codex/skills/` on macOS and `%USERPROFILE%\.codex\skills\` on Windows.
 
-## What to say to Codex
+## Run your first read-only scan
+
+After installation, try this in your next Codex message.
+
+> Use $codex-cleaner to find task folders left by missing local chats. Show the root you scanned. List folders largest first, with their sizes and file counts, and group uncertain matches separately. Read-only, please.
+
+The default task root is `~/Documents/Codex`. If your Windows tasks are in `E:\Codex`, add “Scan `E:\Codex` as the task root.” If the scan returns zero matches and no warnings, it found no candidate folders under that root.
+
+In a test with synthetic chats, the scanned root was a temporary folder named `tasks`. Paths below are relative to that root.
+
+| Task folder | Status | Files | Bytes |
+| --- | --- | ---: | ---: |
+| `2026-01-01/draft-a` | `orphan` | 1 | 12 |
+| `2026-01-01/draft-b` | `unknown` | 1 | 7 |
+
+`draft-a` had a recorded owner whose chat was missing locally, so it was eligible for a cleanup preview. `draft-b` appeared only in a backup, so its ownership was uncertain.
+
+## What to say to Codex on macOS or Windows
 
 | Intent | Example request |
 | --- | --- |
@@ -32,7 +49,7 @@ For a manual installation, copy the complete `skills/codex-cleaner` directory fr
 | Clean several folders | “Move folders 2, 4 and 6 from the leftover-folder list to Trash. Show the full paths first.” |
 | Permanently delete both | “Permanently delete archived chat A and its whole task folder. Show me what will be erased before applying.” |
 
-An inspection is read-only. For cleanup, Codex shows the selected paths, conversation IDs, disposal method and any affected descendant or side chats. Confirm the displayed preview to proceed. If its target or ownership changes, the skill asks you to review a fresh preview.
+An inspection is read-only. Use a different chat to clean an archived chat. For cleanup, Codex shows the selected paths, conversation IDs, disposal method and any affected descendant or side chats. Confirm the displayed preview to proceed. If its target or ownership changes, the skill asks you to review a fresh preview.
 
 ## What a cleanup can affect
 
@@ -54,7 +71,7 @@ The Mac version sends files to the **system Trash** by default. Pass the global 
 
 ## How folders are identified
 
-`scan` reads local archived logs and reports the recorded working directory, a readable title and available size information. English and Chinese title searches are supported. `orphans` examines dated task directories directly under the configured workspace root. It compares recorded output ownership with local user conversations, archive and active rollouts, project registrations and available desktop records. It classifies unmatched directories as:
+`scan` reads local archived logs and reports the recorded working directory, a readable title and available size information. The `Shared cwd` column counts archived records that name the same working directory. English and Chinese title searches are supported. `orphans` examines dated task directories directly under the configured workspace root. It compares recorded output ownership with local user conversations, archive and active rollouts, project registrations and available desktop records. It classifies unmatched directories as:
 
 - **Orphan.** A dedicated owner was recorded, and that conversation is absent from the local records checked.
 - **Unknown.** The available records do not establish exclusive ownership or are incomplete. The skill can report the directory and its size. Automatic folder cleanup is blocked.
@@ -65,7 +82,7 @@ The scanner supports plain `.jsonl` and Zstandard-compressed `.jsonl.zst`. For c
 
 ## Command-line use
 
-These macOS examples require Python 3.9 or newer. Run them from the installed skill directory or the repository root at tag `macos-v0.2.1`. For Windows PowerShell, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.md).
+Run these macOS examples from the installed skill directory or the repository root at tag `macos-v0.2.1`. For Windows command-line examples, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.md).
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json
