@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -14,37 +15,62 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 if __package__:
+    from .native_threads import NativeDeletionError
+else:
+    from native_threads import NativeDeletionError
+
+if __package__:
     from .path_safety import redirected_stat, require_unredirected_tree
 else:
     from path_safety import redirected_stat, require_unredirected_tree
 
 
-# Foundation returns the destination selected by the user's volume. Arguments are
-# passed as argv so file names never become JavaScript or AppleScript source.
+# Return the URL actually chosen by Foundation (colliding names may be renamed).
+# Base64 preserves UTF-8 paths, including tabs and newlines, through osascript.
 _MAC_TRASH = """
-ObjC.import("Foundation");
-function run(argv) {
-    var dest = Ref(), error = Ref();
-    var url = $.NSURL.fileURLWithPath(argv[0]);
-    if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, dest, error)) {
-        throw Error(ObjC.unwrap(error[0].localizedDescription));
-    }
-    return JSON.stringify(ObjC.unwrap(dest[0].path));
-}
+use framework "Foundation"
+use scripting additions
+
+on run argv
+    set fileURL to current application's NSURL's fileURLWithPath:(item 1 of argv)
+    set fm to current application's NSFileManager's defaultManager()
+    set {moved, destination, moveError} to fm's trashItemAtURL:fileURL resultingItemURL:(reference) |error|:(reference)
+    if not (moved as boolean) then error (moveError's localizedDescription() as text)
+    if destination is missing value then error "Foundation returned no destination."
+    set receiptData to (destination's |path|())'s dataUsingEncoding:(current application's NSUTF8StringEncoding)
+    return (receiptData's base64EncodedStringWithOptions:0) as text
+end run
 """
 
 
+class MacTrashUnconfirmed(OSError):
+    def __init__(self, message, returncode=None, destination=None):
+        super().__init__(f"{message}; the move may already have completed. Inspect Finder Trash before retrying.")
+        self.returncode = returncode
+        self.destination = destination
+
+
 def _mac_trash(path):
-    run = subprocess.run(
-        ["/usr/bin/osascript", "-l", "JavaScript", "-e", _MAC_TRASH, str(path)],
-        capture_output=True, text=True, check=False,
-    )
-    if run.returncode:
-        raise OSError(run.stderr.strip() or "macOS Trash operation failed")
-    dest = json.loads(run.stdout)
-    if not isinstance(dest, str) or not Path(dest).is_absolute():
-        raise OSError("macOS returned no Trash destination; inspect Finder Trash")
-    return dest
+    try:
+        result = subprocess.run(
+            ["/usr/bin/osascript", "-l", "AppleScript", "-e", _MAC_TRASH, str(path)],
+            capture_output=True, check=False,
+        )
+    except KeyboardInterrupt as error:
+        raise MacTrashUnconfirmed("Interrupted while waiting for the macOS Trash receipt") from error
+
+    try:
+        destination = base64.b64decode(result.stdout.strip(), validate=True).decode("utf-8")
+        if not Path(destination).is_absolute() or "\x00" in destination or Path(destination) == path:
+            destination = None
+    except (ValueError, UnicodeError):
+        destination = None
+    if result.returncode or destination is None:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        if not detail:
+            detail = f"Trash helper exited with code {result.returncode} without a confirmed destination"
+        raise MacTrashUnconfirmed(detail, result.returncode, destination)
+    return destination
 
 
 def _windows_trash(path):
@@ -110,6 +136,7 @@ def execute_actions(
     journal_dir: Path,
     thread_ids=(),
     delete_thread=None,
+    thread_scopes=None,
     expected_fingerprints: dict[Path, list[int]] | None = None,
     before_file=None,
 ) -> Path:
@@ -126,6 +153,8 @@ def execute_actions(
     valid_ids = all(isinstance(t, str) and t.strip() for t in thread_ids)
     if not valid_ids or len(set(thread_ids)) != len(thread_ids):
         raise ValueError("Native conversation IDs must be nonempty and unique")
+    if thread_scopes is not None and set(thread_scopes) != set(thread_ids):
+        raise ValueError("Native conversation scopes must match the selected roots")
     if not actions and not thread_ids:
         raise ValueError("No cleanup actions selected")
 
@@ -173,13 +202,15 @@ def execute_actions(
             "destination": dest,
             "status": "pending",
         })
+        if file_mode == "macos-trash":
+            record["actions"][-1]["source_identity"] = {"device": identity[0], "inode": identity[1]}
     for thread_id in thread_ids:
-        record["actions"].append({
-            "label": "thread",
-            "disposition": "native-permanent-delete",
-            "thread_id": thread_id,
-            "status": "pending",
-        })
+        item = {"label": "thread", "disposition": "native-permanent-delete",
+                "thread_id": thread_id, "status": "pending"}
+        if thread_scopes is not None:
+            item["descendant_ids"] = list(thread_scopes[thread_id])
+            item["postcondition"] = {"status": "not_checked"}
+        record["actions"].append(item)
 
     journal_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
     manifest = journal_dir / f"{batch}.json"
@@ -193,7 +224,15 @@ def execute_actions(
             _checkpoint(manifest, record)
             label = item["label"]
             if label == "thread":
-                delete_thread(item["thread_id"])
+                try:
+                    receipt = delete_thread(item["thread_id"])
+                except NativeDeletionError as exc:
+                    item.update(exc.receipt)
+                    raise
+                if thread_scopes is not None:
+                    if not isinstance(receipt, dict) or receipt.get("postcondition", {}).get("status") != "verified_absent":
+                        raise RuntimeError("Native deletion handler returned no verified index result")
+                    item.update(receipt)
             else:
                 source = Path(item["source"])
                 if before_file is not None:
@@ -227,6 +266,19 @@ def execute_actions(
     except (Exception, KeyboardInterrupt) as exc:
         if item is not None and item["status"] != "done":
             item["status"] = "failed"
+            if isinstance(exc, MacTrashUnconfirmed):
+                item["status"] = "unknown"
+                try:
+                    after = Path(item["source"]).lstat()
+                    original = item["source_identity"]
+                    original_id = (original["device"], original["inode"])
+                    source_state = "same_entry" if (after.st_dev, after.st_ino) == original_id else "replaced"
+                except FileNotFoundError:
+                    source_state = "absent"
+                except OSError:
+                    source_state = "unreadable"
+                item["trash_receipt"] = {"exit_code": exc.returncode, "source_after": source_state,
+                                         "reported_destination": exc.destination}
             item["error"] = str(exc)
             if getattr(exc, "evidence", None) is not None:
                 item["recycle"] = exc.evidence

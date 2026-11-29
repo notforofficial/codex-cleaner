@@ -101,7 +101,7 @@ class PathSafetyTests(unittest.TestCase):
 
     def test_recursive_statistics_do_not_follow_directory_links(self):
         alias = self.link(self.task / "redirect", self.external)
-        self.assertEqual(codex_cleaner.dir_stats(self.task), (5, 1, 0))
+        self.assertEqual(codex_cleaner.dir_stats(self.task), (5 + alias.lstat().st_size, 2, 0))
         self.assertEqual(workspaces._stat_files(self.task), (2, 5 + alias.lstat().st_size))
         self.assertEqual(codex_cleaner.dir_stats(alias), (0, 0, 0))
         with self.assertRaises(OSError):

@@ -21,9 +21,10 @@ class WorkspaceTests(unittest.TestCase):
         override = patch.dict(os.environ, {"CODEX_SQLITE_HOME": ""})
         override.start()
         self.addCleanup(override.stop)
-        self.home = Path(self.sandbox.name) / "state"
+        self.base = Path(self.sandbox.name).resolve(strict=True)
+        self.home = self.base / "state"
         self.home.mkdir()
-        self.root = Path(self.sandbox.name) / "Documents/Codex"
+        self.root = self.base / "Documents/Codex"
         self.task = self.root / "2026-11-01" / "task"
         self.task.mkdir(parents=True)
         self.store = self.home / "state_5.sqlite"
@@ -97,7 +98,7 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.inv().check_workspace(p, {"owner"})
         alias = day / "alias"
-        kind = create_directory_link(self, Path(self.sandbox.name), alias, self.task)
+        kind = create_directory_link(self, self.base, alias, self.task)
         self.assertIn(kind, ("symlink", "junction"))
         with self.assertRaisesRegex(ValueError, "Linked"):
             self.inv().check_workspace(alias, {"owner"})
