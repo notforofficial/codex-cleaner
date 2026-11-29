@@ -1,5 +1,14 @@
 # Changelog
 
+## Windows 0.2.1 (windows-v0.2.1)
+
+- Provide the Windows-specific skill installation source on the `windows` branch. Keep the independently pinned Mac v0.2.0 installation source separate.
+- Recycle a whole selected task directory through Windows Shell by default, with cancellable recycle-only checks and a verified Recycle Bin destination in the journal. Shell Restore returns the matching directory to its original location.
+- Preserve explicit `--trash-dir`, explicit permanent modes, preview fingerprints and ownership checks; never automatically fall back from failed recycling to permanent deletion.
+- Protect Windows junctions and redirected parent paths without rejecting ordinary cloud placeholder tags, and do not follow junctions while scanning or copying a task tree.
+- Close SQLite test connections explicitly and exercise real directory junctions when a normal Windows user cannot create symlinks.
+- Include the Shell helper resource in the installed skill, wheel and source distribution. Add English and Chinese Windows installation, task-root, preview and restoration examples.
+
 ## 0.2.0
 
 - Add read-only discovery for local task folders whose recorded conversation is missing. Shared workspaces, active tasks, registered projects and unverifiable directories are protected from whole-folder cleanup.

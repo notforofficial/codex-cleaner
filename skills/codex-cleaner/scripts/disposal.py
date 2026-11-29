@@ -13,6 +13,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+if __package__:
+    from .path_safety import redirected_stat, require_unredirected_tree
+else:
+    from path_safety import redirected_stat, require_unredirected_tree
+
 
 # Foundation returns the destination selected by the user's volume. Arguments are
 # passed as argv so file names never become JavaScript or AppleScript source.
@@ -40,6 +45,14 @@ def _mac_trash(path):
     if not isinstance(dest, str) or not Path(dest).is_absolute():
         raise OSError("macOS returned no Trash destination; inspect Finder Trash")
     return dest
+
+
+def _windows_trash(path):
+    if __package__:
+        from .windows_recycle import recycle
+    else:
+        from windows_recycle import recycle
+    return recycle(path)
 
 
 def _checkpoint(manifest, record):
@@ -80,11 +93,12 @@ def _identity(path, label):
         raise ValueError(f"Cleanup path has a noncanonical parent: {path}")
     info = path.lstat()
     expected_type = stat.S_ISDIR if label == "project" else stat.S_ISREG
-    reparse_point = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-    if not expected_type(info.st_mode) or reparse_point:
+    if not expected_type(info.st_mode) or redirected_stat(info):
         raise ValueError(f"Invalid {label} type or link: {path}")
     if path.parent == path:
         raise ValueError(f"Cannot clean a filesystem root: {path}")
+    if label == "project":
+        require_unredirected_tree(path)
     return [info.st_dev, info.st_ino, info.st_mode, info.st_mtime_ns, info.st_size]
 
 
@@ -116,7 +130,7 @@ def execute_actions(
         raise ValueError("No cleanup actions selected")
 
     journal_dir = Path(journal_dir).expanduser().resolve()
-    if trash_dir is None and sys.platform != "darwin" and not permanent:
+    if trash_dir is None and sys.platform not in ("darwin", "win32") and not permanent:
         trash_dir = Path.home() / "Documents" / "Codex_Trash"
     if trash_dir is not None:
         trash_dir = Path(trash_dir).expanduser().resolve()
@@ -125,7 +139,7 @@ def execute_actions(
     if permanent:
         file_mode = "permanent"
     elif trash_dir is None:
-        file_mode = "macos-trash"
+        file_mode = "windows-recycle-bin" if sys.platform == "win32" else "macos-trash"
     else:
         file_mode = "private-trash"
     record = {
@@ -192,7 +206,12 @@ def execute_actions(
                     else:
                         source.unlink()
                 elif trash_dir is None:
-                    item["destination"] = _mac_trash(source)
+                    if sys.platform == "win32":
+                        evidence = _windows_trash(source)
+                        item["recycle"] = evidence
+                        item["destination"] = evidence["destination"]
+                    else:
+                        item["destination"] = _mac_trash(source)
                 else:
                     trash_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
                     dest = Path(item["destination"])
@@ -209,6 +228,8 @@ def execute_actions(
         if item is not None and item["status"] != "done":
             item["status"] = "failed"
             item["error"] = str(exc)
+            if getattr(exc, "evidence", None) is not None:
+                item["recycle"] = exc.evidence
         record["state"] = "interrupted"
         try:
             _checkpoint(manifest, record)

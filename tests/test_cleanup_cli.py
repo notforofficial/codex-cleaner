@@ -96,6 +96,26 @@ class CleanupCliTests(unittest.TestCase):
         self.assertTrue(second.exists())
         self.assertFalse(self.journals.exists())
 
+    def test_platform_default_preview_does_not_apply_or_create_recovery_directory(self):
+        transcript = self.archive(OWNER, self.task)
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "--codex-home", str(self.home),
+             "--codex-root", str(self.root), "clean", "--session-ids", OWNER,
+             "--files-only", "--json"], cwd=self.base, capture_output=True,
+            text=True, timeout=30,
+            env={**os.environ, "CODEX_HOME": str(self.home), "CODEX_SQLITE_HOME": str(self.home)},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)["plan"]
+        expected = ("Windows Recycle Bin" if sys.platform == "win32" else
+                    "macOS Trash" if sys.platform == "darwin" else str(Path.home() / "Documents/Codex_Trash"))
+        self.assertEqual(plan["trash"], expected)
+        self.assertEqual([i["path"] for i in plan["items"]], [str(self.task)])
+        self.assertFalse(plan["permanent_files"])
+        self.assertTrue(transcript.exists())
+        self.assertTrue(self.task.is_dir())
+        self.assertFalse(self.journals.exists())
+
     def test_full_id_can_apply_original_preview_after_unrelated_new_archive(self):
         first = self.archive(OWNER, self.task)
         args = ["--session-ids", OWNER, "--conversation-only"]

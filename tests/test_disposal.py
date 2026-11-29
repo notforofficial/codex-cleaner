@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from link_fixtures import create_directory_link
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "codex-cleaner" / "scripts"))
 import disposal
 
@@ -58,6 +60,51 @@ class DisposalTests(unittest.TestCase):
         dest = Path(self.read_journal()["actions"][0]["destination"])
         self.assertEqual(dest.parent, self.root / "Documents" / "Codex_Trash")
         self.assertTrue(dest.is_file())
+
+    def test_windows_default_uses_shell_for_whole_directory_and_records_evidence(self):
+        recycled = self.root / "fake-shell-recycle-item"
+        evidence = {"destination": str(recycled), "original_path": str(self.project),
+                    "pre_flags": 0x80, "aborted": False, "verified": True}
+        def shell(source):
+            self.assertEqual(source, self.project)
+            source.rename(recycled)
+            return evidence
+        with patch.object(disposal.sys, "platform", "win32"), patch.object(disposal, "_windows_trash", side_effect=shell) as native:
+            self.run_actions([self.actions[0]], trash_dir=None)
+        native.assert_called_once_with(self.project)
+        record = self.read_journal()
+        self.assertEqual(record["mode"], "windows-recycle-bin")
+        self.assertEqual(record["actions"][0]["recycle"], evidence)
+        self.assertEqual(record["actions"][0]["destination"], str(recycled))
+        self.assertEqual((recycled / "result.txt").read_text(), "example")
+
+    def test_windows_cancel_stops_batch_without_private_or_permanent_fallback(self):
+        error = OSError("Shell cancelled instead of permanently deleting")
+        error.evidence = {"aborted": True, "pre_flags": 0}
+        with patch.object(disposal.sys, "platform", "win32"), patch.object(disposal, "_windows_trash", side_effect=error), patch.object(disposal.shutil, "rmtree", side_effect=AssertionError("permanent fallback")), patch.object(disposal.shutil, "move", side_effect=AssertionError("private fallback")):
+            with self.assertRaisesRegex(RuntimeError, "0/2"):
+                self.run_actions(self.actions, trash_dir=None)
+        record = self.read_journal()
+        self.assertEqual(record["state"], "interrupted")
+        self.assertEqual([a["status"] for a in record["actions"]], ["failed", "pending"])
+        self.assertEqual(record["actions"][0]["recycle"], error.evidence)
+        self.assertTrue((self.project / "result.txt").is_file())
+        self.assertTrue(self.archive.is_file())
+        self.assertFalse(self.trash.exists())
+
+    def test_windows_explicit_private_destination_bypasses_shell(self):
+        with patch.object(disposal.sys, "platform", "win32"), patch.object(disposal, "_windows_trash", side_effect=AssertionError("unexpected Shell call")):
+            self.run_actions([self.actions[0]])
+        record = self.read_journal()
+        self.assertEqual(record["mode"], "private-trash")
+        self.assertEqual(Path(record["actions"][0]["destination"]).parent, self.trash)
+
+    def test_windows_explicit_permanent_bypasses_shell(self):
+        with patch.object(disposal.sys, "platform", "win32"), patch.object(disposal, "_windows_trash", side_effect=AssertionError("unexpected Shell call")):
+            self.run_actions([self.actions[1]], permanent=True, trash_dir=None)
+        self.assertFalse(self.archive.exists())
+        self.assertTrue(self.project.is_dir())
+        self.assertEqual(self.read_journal()["mode"], "permanent")
 
     def test_second_move_failure_preserves_recovery_state(self):
         import shutil
@@ -114,10 +161,8 @@ class DisposalTests(unittest.TestCase):
 
     def test_symbolic_link_paths_are_refused(self):
         link = self.root / "linked-project"
-        try:
-            link.symlink_to(self.project, target_is_directory=True)
-        except OSError as exc:
-            self.skipTest(f"Directory symlinks unavailable: {exc}")
+        kind = create_directory_link(self, self.root, link, self.project)
+        self.assertIn(kind, ("symlink", "junction"))
         with self.assertRaises(ValueError):
             self.run_actions([("project", link)])
         with self.assertRaises(ValueError):

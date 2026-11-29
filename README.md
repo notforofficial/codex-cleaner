@@ -1,16 +1,20 @@
-# Codex Cleaner
+# Codex Cleaner for Windows
 
 Find the local task folders left behind after a Codex conversation disappears. Preview the exact conversations and folders involved, then decide which to keep, move to Trash, or permanently delete. [中文使用说明](README.zh-CN.md)
 
+This is the Windows release line: package version **0.2.1**, with the release tag **`windows-v0.2.1`**. It uses the Windows Shell Recycle Bin for default file disposal and preserves explicit private recovery and permanent modes. The separate Mac release remains [v0.2.0](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0).
+
 ## Install
 
-Paste this into Codex to install the skill in your personal skill library:
+On Windows, use the dedicated `windows` branch to install the skill in your personal library:
 
 ```text
-$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/main/skills/codex-cleaner
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
 ```
 
 Alternatively, copy the complete `skills/codex-cleaner` directory from this repository into `$CODEX_HOME/skills/` (normally `~/.codex/skills/`). On the next turn, invoke `$codex-cleaner`. Run cleanup from a different chat after archiving the chat you intend to delete. Cleanup starts when you invoke the skill; it does not run in the background when you click Archive or Delete in Codex.
+
+For Mac, install the independently pinned [v0.2.0 skill](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0/skills/codex-cleaner). Windows system recycling requires the bundled `windows_recycle.cs` resource and Windows PowerShell; copy the complete skill directory rather than only its Python entry point. For a separate Windows task root such as `E:\Codex`, pass `--codex-root 'E:\Codex'` before the subcommand; the default Documents root does not include it automatically.
 
 ## What to say to Codex
 
@@ -42,7 +46,9 @@ The two decisions are **which objects to select** and **what happens to them**.
 
 Moving a transcript is a local file operation. Official conversation deletion uses the installed `codex delete` command, covers Codex’s associated chat metadata and can include side chats and descendants. The preview lists their IDs. A verified orphan has a directory available for cleanup and no local conversation to delete.
 
-The default file destination on macOS is the **system Trash**. Other platforms use `~/Documents/Codex_Trash` by default. An explicit `--trash-dir` selects a private recovery directory on any platform. Permanently erased files and natively deleted conversations cannot be recovered from the cleanup journal.
+Windows uses the **system Recycle Bin** by default. A selected task directory is recycled as one whole directory, including `work`, `outputs`, hidden files and empty directories. Windows Shell's **Restore** action can return the matching recycled directory to its original location. macOS continues to use the **system Trash**; other platforms use `~/Documents/Codex_Trash`. An explicit `--trash-dir` selects a private recovery directory on any platform, and `--permanent` remains an explicit permanent-disposal mode.
+
+Windows recycling fails safely if the item cannot be recycled, the system proposes permanent deletion, or the operation is cancelled. It never automatically falls back to permanent deletion. Permanently erased files and natively deleted conversations cannot be recovered from the cleanup journal.
 
 ## How folders are identified
 
@@ -89,7 +95,9 @@ python3 scripts/codex_cleaner.py clean --project "/absolute/path/from/orphans" -
 
 ### Journals and interrupted operations
 
-An applied cleanup returns a journal path under `$CODEX_HOME/codex-cleaner/journals/`. Each entry identifies the file or thread, its disposition, progress and, where available, its recovery destination. If an action fails, inspect the journal and both locations before retrying. Earlier steps may already have completed. Finder Trash and private recovery directories retain moved files until you remove them.
+An applied cleanup returns a journal path under `$CODEX_HOME/codex-cleaner/journals/`. Each entry identifies the file or thread, its disposition and progress. Windows recycling also records evidence identifying the Recycle Bin destination. Verify that evidence and the source path before reporting success; an absent source alone is insufficient. If the result is unknown, cancelled, failed or interrupted, inspect the journal, original path and Recycle Bin before taking another action. Do not automatically retry: earlier steps may already have completed.
+
+To restore Windows files, use the Shell's Restore action only on the exact Recycle Bin item matched to the journal's source path and destination evidence. Do not restore a merely similar name or all items in the Recycle Bin. The directory is restored as a whole to its original location. Finder Trash and explicit private recovery directories retain their existing recovery behavior. The journal records what happened; it does not itself restore files or recreate permanently deleted conversations.
 
 ### Compatibility and validation
 

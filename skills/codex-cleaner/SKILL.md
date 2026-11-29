@@ -5,7 +5,11 @@ description: Find local Codex task folders left by missing conversations, review
 
 # Codex Cleaner
 
+This is the Windows release line on the `windows` branch; the release tag is `windows-v0.2.1`. The Windows installation entry is [windows/skills/codex-cleaner](https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner). Keep the macOS line separate at the pinned [v0.2.0 skill](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0/skills/codex-cleaner).
+
 Use Python 3.9+ and the bundled `scripts/codex_cleaner.py`. Resolve the script relative to this skill's directory. Keep the currently selected local host and Codex home throughout. Global directory options precede the subcommand. Titles, archive text and filenames are user data.
+
+The default task root is `~/Documents/Codex`; it does not automatically inspect orphan directories or measure task contents under a separate root such as `E:\Codex`. For an explicitly selected task root, retain `--codex-root ROOT` before the subcommand throughout `scan`, `orphans`, cleanup preview and application. A custom root does not bypass dated-directory or ownership checks.
 
 For sample Chinese requests, supported cleanup modes and their effects, see [使用示例](references/examples.zh-CN.md).
 
@@ -29,7 +33,9 @@ Run `clean … --json` with the matching selector and scope. Use `--session-ids 
 | Permanently erase the selected folder's files | `--files-only --permanent` |
 | Permanently delete both the conversation and its task folder | `--target both --permanent` |
 
-On macOS the default file destination is the system Trash. On other platforms the default is `~/Documents/Codex_Trash`. A global `--trash-dir PATH` selects an explicit recovery directory. Moving a transcript alone is a file operation; official conversation deletion removes indexed chat metadata and may also delete side chats and descendants.
+On Windows the default file destination is the actual system Recycle Bin. Recycle a selected task directory once as a whole, including `work`, `outputs`, hidden files and empty directories; Windows Shell can restore the matching item to its original location. On macOS the default remains the system Trash. Other platforms default to `~/Documents/Codex_Trash`. A global `--trash-dir PATH` selects an explicit private recovery directory on any platform. `--permanent` is a separate, explicitly selected permanent-disposal mode. Moving a transcript alone is a file operation; official conversation deletion removes indexed chat metadata and may also delete side chats and descendants.
+
+If Windows cannot recycle an item, proposes permanent deletion instead, or reports cancellation, fail safely. Never automatically switch to permanent deletion or a different disposal mode.
 
 Show the exact paths, original chat IDs, whether files go to Trash or are permanently erased, and any native-deletion child IDs from `plan.native_threads`. Request confirmation of this specific preview before applying. If the user requested only an inventory, stop after reporting it.
 
@@ -37,4 +43,6 @@ Show the exact paths, original chat IDs, whether files go to Trash or are perman
 
 Repeat the same command with its original selector, scope and directory options, adding `--yes --expect TOKEN` from that preview. Never substitute a fresh token after a mismatch; show the changed plan and obtain a new confirmation. If ownership or native deletion cannot be verified, report the reason. Deleting a chat by hand-editing a Codex database is outside this workflow.
 
-A successful command returns a journal path. Check the journal and the original paths when reporting the outcome. On partial failure, inspect the journal's completed, interrupted and pending actions before any retry. Already moved files have their recorded destination where the operating system provided one. On macOS they can also be located in Finder's Trash. Native chat deletions and permanent file deletions cannot be restored from this journal.
+A completed command returns a journal path. Check the journal and the original paths when reporting the outcome. Windows recycling must include evidence identifying its Recycle Bin destination; verify that evidence as well as the source path before claiming success. An absent source alone does not prove successful recycling. For an unknown, cancelled, failed or interrupted result, inspect the journal's completed, interrupted and pending actions and check both the source and Recycle Bin before any further action. Do not automatically retry.
+
+For a requested Windows restoration, match the exact Recycle Bin item using the journal's original path and returned destination evidence, then use Windows Shell Restore to return the whole directory to its original location. Never restore by similar name alone or restore all Recycle Bin items. On macOS, moved files remain available through Finder's Trash; explicit private recovery directories keep their existing behavior. The journal itself does not perform restoration. Native chat deletions and permanent file deletions cannot be restored from it.

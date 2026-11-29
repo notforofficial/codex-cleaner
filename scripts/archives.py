@@ -12,6 +12,11 @@ from contextlib import closing
 from pathlib import Path
 from typing import Callable, Iterator
 
+if __package__:
+    from .path_safety import is_redirected, redirected_root, redirected_stat
+else:
+    from path_safety import is_redirected, redirected_root, redirected_stat
+
 
 def default_codex_home() -> Path:
     configured = os.environ.get("CODEX_HOME")
@@ -131,8 +136,8 @@ def scan_archive_metadata(archive_dir: Path, extract_text: Callable[[dict], str]
     warnings = []
     candidates = []
     archive_dir = Path(archive_dir)
-    if archive_dir.is_symlink() or not archive_dir.is_dir():
-        return [], [f"[incomplete] archive directory unavailable or symbolic: {archive_dir}"]
+    if redirected_root(archive_dir) or not archive_dir.is_dir():
+        return [], [f"[incomplete] archive directory unavailable or redirected: {archive_dir}"]
 
     def walk_error(exc: OSError) -> None:
         warnings.append(f"[incomplete] cannot enumerate archived sessions: {exc}")
@@ -141,8 +146,8 @@ def scan_archive_metadata(archive_dir: Path, extract_text: Callable[[dict], str]
         parent = Path(directory)
         for child in children[:]:
             child_path = parent / child
-            if child_path.is_symlink():
-                warnings.append(f"[incomplete] symbolic archive directory skipped: {child_path}")
+            if is_redirected(child_path):
+                warnings.append(f"[incomplete] linked archive directory skipped: {child_path}")
                 children.remove(child)
         for name in names:
             if not name.endswith((".jsonl", ".jsonl.zst")):
@@ -153,7 +158,7 @@ def scan_archive_metadata(archive_dir: Path, extract_text: Callable[[dict], str]
             except OSError as exc:
                 walk_error(exc)
                 continue
-            if not stat.S_ISREG(info.st_mode):
+            if not stat.S_ISREG(info.st_mode) or redirected_stat(info):
                 warnings.append(f"[incomplete] non-regular archive skipped: {path}")
                 continue
             candidates.append((info.st_mtime_ns, path))

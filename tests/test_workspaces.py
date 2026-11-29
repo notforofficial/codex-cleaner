@@ -8,6 +8,8 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+from link_fixtures import create_directory_link
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/codex-cleaner/scripts"))
 from workspaces import inventory, state_path
 
@@ -95,7 +97,8 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.inv().check_workspace(p, {"owner"})
         alias = day / "alias"
-        alias.symlink_to(self.task, target_is_directory=True)
+        kind = create_directory_link(self, Path(self.sandbox.name), alias, self.task)
+        self.assertIn(kind, ("symlink", "junction"))
         with self.assertRaisesRegex(ValueError, "Linked"):
             self.inv().check_workspace(alias, {"owner"})
         for parent in (self.root, day, self.task, self.task / "project"):

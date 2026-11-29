@@ -4,13 +4,15 @@
 
 ## 安装与第一次使用
 
-在 Codex 对话框里输入：
+这是由 `windows` 分支维护的 **Windows 发行线**，发行标签为 `windows-v0.2.1`。macOS 版本独立固定在 [v0.2.0 技能入口](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0/skills/codex-cleaner)。
+
+Windows 用户在 Codex 对话框里输入：
 
 ```text
-用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/main/skills/codex-cleaner
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
 ```
 
-也可以把仓库中的整个 `skills/codex-cleaner` 文件夹复制到个人技能库 `$CODEX_HOME/skills/`。默认位置是 `~/.codex/skills/codex-cleaner/`。保留目录里的 `scripts` 和 `agents`。在下一轮对话里试一句：
+也可以把 Windows 分支中的整个 `skills/codex-cleaner` 文件夹复制到个人技能库 `$CODEX_HOME/skills/`。默认位置是 `~/.codex/skills/codex-cleaner/`。保留目录里的 `scripts` 和 `agents`。在下一轮对话里试一句：
 
 > 用 $codex-cleaner 找出原对话已不存在的任务文件夹，按占用空间从大到小列出来，只查看。
 
@@ -24,11 +26,11 @@
 | --- | --- |
 | 只查看归档 | 用 $codex-cleaner 列出已归档的对话、工作目录和可统计的文件大小。 |
 | 找出残留目录 | 找出对话已经删了、文件夹还在的任务，按大小列出。把归属不明的单独列出来。 |
-| 只清理文件夹 | 把已归档对话「A」独占的整个任务文件夹移到废纸篓，保留对话。 |
+| 只清理文件夹 | 把已归档对话「A」独占的整个任务文件夹移到系统回收站，保留对话。 |
 | 只删除对话 | 永久删除已归档对话「A」，保留它的任务文件夹。先列出会一起删除的子对话。 |
-| 删除对话并回收文件 | 永久删除已归档对话「A」，把整个任务文件夹移到废纸篓，包括 work 和 outputs。 |
-| 批量清理 | 把刚才列表里第 2、4、6 个已确认的残留任务文件夹整体移到废纸篓。先让我核对完整路径。 |
-| 全部永久删除 | 永久删除已归档对话「A」和它独占的整个任务文件夹，文件也不进废纸篓。先给我看预览。 |
+| 删除对话并回收文件 | 永久删除已归档对话「A」，把整个任务文件夹移到系统回收站，包括 work 和 outputs。 |
+| 批量清理 | 把刚才列表里第 2、4、6 个已确认的残留任务文件夹整体移到系统回收站。先让我核对完整路径。 |
+| 全部永久删除 | 永久删除已归档对话「A」和它独占的整个任务文件夹，文件也不进回收站。先给我看预览。 |
 
 核对预览中的对话、子对话、目录和去向后，回复 **“确认，按刚才的预览执行。”** 如果只想找文件，说“只查看”即可。技能在对话中运行；使用 Codex 桌面端自带的归档或删除按钮不会触发这套清理流程。
 
@@ -47,7 +49,9 @@
 
 ## 能选择哪些清理方式
 
-macOS 默认把文件移入系统废纸篓，可在访达中查看。其他平台默认将文件移入 `~/Documents/Codex_Trash`。回收的文件仍占用磁盘空间，直至清空相应位置。文件夹的处置方式和对话的处置方式可以分别指定。
+Windows 默认使用真正的**系统回收站**。选中的任务文件夹作为一个完整目录一次回收，包含 `work`、`outputs`、隐藏文件和空目录；可通过 Windows Shell 的“还原”将精确匹配的回收条目整体恢复到原位置。macOS 仍默认使用系统废纸篓，可在访达中查看；其他平台仍默认使用 `~/Documents/Codex_Trash`。显式指定 `--trash-dir` 时，在任何平台都改用该自定义回收目录；`--permanent` 仍是必须明确选择的永久删除模式。回收的文件仍占用磁盘空间，直至清空相应位置。文件夹和对话的处置方式可以分别指定。
+
+Windows 遇到无法回收的项目、系统试图改为永久删除或用户取消时，会安全失败，绝不自动降级为永久删除。结果未知或失败时，不应报告回收成功，也不要自动重试；先核对原路径、回收站和执行日志。
 
 | 希望的结果 | `clean` 的选项 |
 | --- | --- |
@@ -85,6 +89,41 @@ python3 scripts/codex_cleaner.py clean --session-ids FULL_SESSION_ID --target bo
 
 如果对话已不存在，从 `orphans --json` 输出中选取状态为 `orphan` 的绝对目录路径，用 `clean --project "绝对目录路径" --files-only --json` 生成预览。多个目录使用 `--projects`，逐个用引号包住路径。没有 `--yes` 的 `clean` 只生成预览；正式执行还须提供匹配的 `--expect`。若相同编号已指向另一条对话，或路径、归属、关联子对话、处置范围等发生变化，请核对新的预览再确认。
 
+### Windows：独立任务根目录 `E:\Codex`
+
+默认任务根目录是 `~/Documents/Codex`，不会自动扫描 `E:\Codex` 的残留目录或递归统计该根目录下的任务。使用独立根目录时，每一步都显式传入 `--codex-root`，并把它放在 `scan`、`orphans` 或 `clean` 之前。目录仍须满足 `E:\Codex\YYYY-MM-DD\任务目录` 结构及归属检查，指定根目录不会让普通项目自动成为可清理任务。
+
+在 PowerShell 中先设置脚本和任务根目录，再只读查看：
+
+```powershell
+$pythonCommand = 'python' # 可替换为已有 Python runtime 的可执行文件路径
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+$skillPath = Join-Path $codexHome 'skills\codex-cleaner'
+$cleanerScript = Join-Path $skillPath 'scripts\codex_cleaner.py'
+$taskRoot = 'E:\Codex'
+
+& $pythonCommand $cleanerScript --codex-root $taskRoot scan --json
+& $pythonCommand $cleanerScript --codex-root $taskRoot orphans --json
+```
+
+从 `orphans` 结果中选取状态为 `orphan` 的完整路径，替换下面的示例路径，仅生成“整个目录进入系统回收站”的预览：
+
+```powershell
+$taskPath = 'E:\Codex\2026-01-01\example-task' # 替换为本次结果中的精确路径
+$previewJson = & $pythonCommand $cleanerScript --codex-root $taskRoot clean --project $taskPath --files-only --json
+if ($LASTEXITCODE -ne 0) { throw '预览失败，请先检查错误信息。' }
+$preview = $previewJson | ConvertFrom-Json
+$preview | ConvertTo-Json -Depth 10
+```
+
+核对预览中的完整目录、处置方式及 `expect`。确认后才单独运行下面这一步，保持同一组路径和选项，使用刚才预览返回的令牌：
+
+```powershell
+& $pythonCommand $cleanerScript --codex-root $taskRoot clean --project $taskPath --files-only --json --yes --expect $preview.expect
+```
+
+如果预览已改变，先查看新预览，不直接替换令牌重试。完成后按日志核对回收站中的整个目录；需要恢复时只还原精确匹配的条目。
+
 ### 选择与路径选项
 
 | 选项 | 用途 |
@@ -107,9 +146,11 @@ python3 scripts/codex_cleaner.py clean --session-ids FULL_SESSION_ID --target bo
 
 ## 执行记录与中断恢复
 
-每次执行都会在所选 Codex 数据目录的 `codex-cleaner/journals/` 下记录 JSON 日志。清理分多步时，先处理文件，再执行所选的原生对话删除。日志会逐项记录原路径、可取得的回收目的地、对话 ID 和执行状态。
+每次执行都会在所选 Codex 数据目录的 `codex-cleaner/journals/` 下记录 JSON 日志。清理分多步时，先处理文件，再执行所选的原生对话删除。日志会逐项记录原路径、回收目的地证据、对话 ID 和执行状态。Windows 回收结果须结合日志中的回收站条目证据与原路径核验，不能仅凭原目录消失就宣布成功。
 
-如果操作中断，先打开命令输出的日志。已完成的移动可在记录的目的地核对；标记为已开始或失败的项目需要同时检查原路径和回收位置。确认剩余项目后，为这些项目重新生成预览。这样可以保留先前步骤的结果，也能避免重复执行已经完成的删除。
+如果操作取消、中断、失败或结果未知，先打开命令输出的日志，同时检查原路径和回收站或自定义回收目录，不自动重试。先前步骤可能已经完成；核对剩余项目后，再为这些项目重新生成预览。
+
+需要还原 Windows 文件时，依据日志中的原路径和回收目的地证据找到**精确匹配的回收站条目**，再使用 Shell 的“还原”，将整个目录恢复到原位置。不要仅按相似名称选择，也不要还原回收站中的全部条目。macOS 废纸篓与自定义回收目录的恢复方式保持不变。日志本身不执行还原，也不能恢复通过 Codex 永久删除的对话或被永久删除的文件。
 
 ## 开发与许可
 

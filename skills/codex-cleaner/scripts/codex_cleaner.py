@@ -18,12 +18,14 @@ from typing import Iterable
 
 if __package__:
     from .archives import default_codex_home, scan_archive_metadata
-    from .disposal import execute_actions
+    from .disposal import execute_actions, _identity
+    from .path_safety import is_redirected, redirected_root, redirected_stat
     from .native_threads import native_plan, native_command, delete_native
     from .workspaces import inventory
 else:
     from archives import default_codex_home, scan_archive_metadata
-    from disposal import execute_actions
+    from disposal import execute_actions, _identity
+    from path_safety import is_redirected, redirected_root, redirected_stat
     from native_threads import native_plan, native_command, delete_native
     from workspaces import inventory
 
@@ -203,20 +205,23 @@ def truncate(text: str, max_chars: int) -> str:
 
 
 def dir_stats(path: Path) -> tuple[int, int, int]:
-    if not path.exists():
+    if redirected_root(path) or not path.exists():
         return 0, 0, 0
 
     total_size = 0
     file_count = 0
     dir_count = 0
 
-    for root, dirs, files in os.walk(path):
-        dir_count += len(dirs)
+    for root, dirs, files in os.walk(path, followlinks=False):
         root_path = Path(root)
+        dirs[:] = [name for name in dirs if not is_redirected(root_path / name)]
+        dir_count += len(dirs)
         for filename in files:
-            file_count += 1
             try:
-                total_size += (root_path / filename).stat().st_size
+                info = (root_path / filename).lstat()
+                if not redirected_stat(info):
+                    total_size += info.st_size
+                    file_count += 1
             except OSError:
                 pass
 
@@ -381,12 +386,7 @@ def archive_inputs(directory, root, *, sizes=False, optional_default=False):
 
 
 def fingerprint(path: Path, kind: str) -> list[int]:
-    st = path.lstat()
-    if kind == "archive" and not stat.S_ISREG(st.st_mode):
-        raise ValueError(f"Not a regular archive file: {path}")
-    if kind == "project" and not stat.S_ISDIR(st.st_mode):
-        raise ValueError(f"Not a workspace directory: {path}")
-    return [st.st_dev, st.st_ino, st.st_mode, st.st_mtime_ns, st.st_size]
+    return _identity(path, kind)
 
 
 def selected_records(records, args):
@@ -439,7 +439,7 @@ def build_plan(args):
             actions.append(("project", path))
     if use_chat and not native:
         for path in sorted({Path(r.archive_path) for r in chosen}):
-            if archive.is_symlink() or path.resolve() != archive.resolve() / path.relative_to(archive):
+            if redirected_root(archive) or path.resolve() != archive.resolve() / path.relative_to(archive):
                 raise ValueError(f"Linked archive paths are protected: {path}")
             actions.append(("archive", path))
     archive_files = {r.session_id: Path(r.archive_path) for r in chosen}
@@ -452,7 +452,8 @@ def build_plan(args):
         "workspace_owners": owners,
         "archive_root": str(archive), "codex_home": str(home), "workspace_root": str(root),
         "trash": str(absolute(args.trash_dir)) if args.trash_dir else (
-            "macOS Trash" if sys.platform == "darwin" else str(Path.home() / "Documents" / "Codex_Trash")),
+            "macOS Trash" if sys.platform == "darwin" else "Windows Recycle Bin"
+            if sys.platform == "win32" else str(Path.home() / "Documents" / "Codex_Trash")),
         "items": [{"kind": kind, "path": str(p), "identity": fingerprint(p, kind)} for kind, p in actions],
         "native_threads": threads, "native_cli": cli,
     }

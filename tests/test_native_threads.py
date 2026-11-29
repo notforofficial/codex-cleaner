@@ -5,7 +5,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import closing, redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -34,7 +34,7 @@ class NativeTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {'CODEX_SQLITE_HOME':str(self.home)})
         self.env.start()
         self.addCleanup(self.env.stop)
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             c.executescript('CREATE TABLE threads(id TEXT, archived INTEGER, source TEXT, thread_source TEXT, cwd TEXT, attached_thread_parent_id TEXT, rollout_path TEXT); CREATE TABLE thread_spawn_edges(parent_thread_id TEXT,child_thread_id TEXT); CREATE TABLE project_roots(path TEXT);')
             for tid,origin,kind,sideparent in [(self.parent,'vscode','user',None),(self.child,'subagent','subagent',None),(self.side,'vscode','user',self.parent),(self.nested,'subagent','subagent',None)]:
                 cwd = str(self.task) if tid == self.parent else str(base/'elsewhere')
@@ -88,7 +88,7 @@ class NativeTests(unittest.TestCase):
     def test_link_change_invalidates_token(self):
         code,preview,err=self.command('--conversation-only','--delete-thread')
         self.assertEqual(code,0,err)
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             c.execute('DELETE FROM thread_spawn_edges WHERE child_thread_id=?',(self.child,))
         with patch.object(codex_cleaner,'delete_native') as native:
             code,_,_=self.command('--conversation-only','--delete-thread','--yes','--expect',preview['expect'])
@@ -96,7 +96,7 @@ class NativeTests(unittest.TestCase):
         native.assert_not_called()
 
     def test_native_rechecks_archived_state_before_invocation(self):
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             c.execute('UPDATE threads SET archived=0 WHERE id=?',(self.parent,))
         with patch('native_threads.subprocess.run') as runner, self.assertRaises(ValueError):
             delete_native('/test/codex',self.home,self.parent,[],self.log)

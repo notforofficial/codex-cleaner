@@ -16,8 +16,10 @@ from pathlib import Path
 
 if __package__:
     from .archives import _read_metadata
+    from .path_safety import is_redirected, redirected_root, redirected_stat
 else:
     from archives import _read_metadata
+    from path_safety import is_redirected, redirected_root, redirected_stat
 
 
 def _key(path: Path) -> Path:
@@ -43,17 +45,20 @@ def _open_db(path: Path):
 
 
 def _stat_files(path: Path) -> tuple[int, int]:
+    if redirected_root(path):
+        raise OSError("Linked workspace cannot be inspected.")
     total = count = 0
     def raise_error(error):
         raise error
     for base, dirs, names in os.walk(path, followlinks=False, onerror=raise_error):
         base_path = Path(base)
-        linked_dirs = [name for name in dirs if (base_path / name).is_symlink()]
+        linked_dirs = [name for name in dirs if is_redirected(base_path / name)]
+        dirs[:] = [name for name in dirs if name not in linked_dirs]
         for name in names + linked_dirs:
             if name == ".DS_Store":
                 continue
             st = (base_path / name).lstat()
-            if stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+            if stat.S_ISREG(st.st_mode) or redirected_stat(st):
                 count += 1
                 total += st.st_size
     return count, total
@@ -94,7 +99,7 @@ class Inventory:
             raise ValueError("An absolute task directory without '..' is required.")
         # Permit e.g. /var vs /private/var for the system temp root, but never
         # traverse a linked task, date folder or configured workspace root.
-        if any(p.is_symlink() for p in (path, path.parent, path.parent.parent, self.root)):
+        if redirected_root(self.root) or any(is_redirected(p) for p in (path, path.parent, path.parent.parent)):
             raise ValueError("Linked task directories or workspace roots are protected.")
         try:
             same_root = os.path.samefile(path.parent.parent, self.root)
@@ -104,7 +109,7 @@ class Inventory:
                 or _key(path.parent.parent) != self._root_key or not _date_name(path.parent.name)
                 or path.name.startswith(".") or not path.is_dir()):
             raise ValueError("Only an existing task directory directly below a dated folder can be cleaned.")
-        if (path / ".git").exists() or (path / ".git").is_symlink():
+        if (path / ".git").exists() or is_redirected(path / ".git"):
             raise ValueError("Git project directories are protected.")
         return _key(path)
 
@@ -155,13 +160,13 @@ class Inventory:
         results = []
         if not self.root.exists():
             return results
-        if self.root.is_symlink():
+        if redirected_root(self.root):
             raise ValueError("Linked workspace root.")
         for day in sorted(self.root.iterdir()):
-            if not _date_name(day.name) or day.is_symlink() or not day.is_dir():
+            if not _date_name(day.name) or is_redirected(day) or not day.is_dir():
                 continue
             for path in sorted(day.iterdir()):
-                if path.is_symlink() or path.name.startswith(".") or not path.is_dir():
+                if is_redirected(path) or path.name.startswith(".") or not path.is_dir():
                     continue
                 key = _key(path)
                 owners = self._owners.get(key, set())
@@ -241,7 +246,7 @@ _ROLLOUT_ID = re.compile(
 
 def _read_active_rollouts(inv, home, indexed, workers, parents):
     sessions = home / "sessions"
-    if sessions.is_symlink():
+    if redirected_root(sessions):
         raise ValueError("Active conversation directory is linked.")
     if not sessions.exists():
         return
@@ -252,13 +257,14 @@ def _read_active_rollouts(inv, home, indexed, workers, parents):
         raise error
     for base, dirs, names in os.walk(sessions, followlinks=False, onerror=raise_error):
         base_path = Path(base)
-        if any((base_path / child).is_symlink() for child in dirs):
+        if any(is_redirected(base_path / child) for child in dirs):
             raise ValueError("Linked directory in active conversation storage.")
         for name in names:
             if not name.endswith((".jsonl", ".jsonl.zst")):
                 continue
             path = base_path / name
-            if not stat.S_ISREG(path.lstat().st_mode):
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or redirected_stat(info):
                 raise ValueError(f"Non-regular active conversation file: {path}")
             suffix_id = _ROLLOUT_ID.search(name)
             known_id = suffix_id.group(1).lower() if suffix_id else None
