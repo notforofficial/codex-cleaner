@@ -1,4 +1,6 @@
-# Codex Cleaner 使用示例
+# Codex Cleaner 使用示例 · macOS
+
+在 Mac 的 Codex 中输入下面任一句。Windows 用户请使用 Windows 版的示例，其中包含系统回收站和自定义盘符的用法。[Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ## 七种可以直接对 Codex 说的话
 
@@ -18,7 +20,7 @@
 
 ## 能选择哪些清理方式
 
-macOS 默认把文件移入系统废纸篓，可在访达中查看。其他平台默认将文件移入 `~/Documents/Codex_Trash`。回收的文件仍占用磁盘空间，直至清空相应位置。文件夹的处置方式和对话的处置方式可以分别指定。
+Mac 默认把整个任务文件夹移入系统废纸篓，可在访达中查看。若希望移到其他位置，可对 Codex 说“把这次选中的任务文件夹移到我指定的恢复目录”，并给出该目录的完整路径。对应的命令行选项是全局 `--trash-dir PATH`。回收的文件仍占用磁盘空间。
 
 | 希望的结果 | `clean` 的选项 |
 | --- | --- |
@@ -32,4 +34,10 @@ macOS 默认把文件移入系统废纸篓，可在访达中查看。其他平�
 
 回收本地归档日志仅移动对应文件。需要正式删除对话时，工具调用官方 Codex CLI，先列出会随之删除的子对话与附属对话，再交由 Codex 处理相关记录。永久删除的对话或文件无法通过本工具恢复。对已确认的残留目录，可以单独选择文件夹；它的原对话已不在本机记录中。
 
-[完整中文说明、命令行选项与中断恢复](https://github.com/notforofficial/codex-cleaner/blob/main/README.zh-CN.md)
+## 示例：从查找到回收整个文件夹
+
+1. “用 $codex-cleaner 找出原对话已不存在的任务文件夹，列出完整路径、大小和判断依据。”
+2. 从标为 `orphan` 的结果里选好一个后说：“把上一份列表中第 2 个已确认的残留任务文件夹整体移到废纸篓，先给我看完整路径。”
+3. 在预览中核对选中的目录和去向，回复“确认，按刚才的预览执行”。执行后可在访达的废纸篓中查看整个文件夹，原路径见清理日志。
+
+[Mac 完整中文说明、命令行选项与中断恢复](https://github.com/notforofficial/codex-cleaner/blob/macos/README.zh-CN.md)

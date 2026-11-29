@@ -1,5 +1,10 @@
 # Changelog
 
+## Platform releases
+
+- **Windows 0.2.1** sends task folders to the Windows Recycle Bin by default. Shell Restore was verified on two local drives on one Windows PC. [Windows changes](https://github.com/notforofficial/codex-cleaner/blob/windows/CHANGELOG.md)
+- **macOS 0.2.0** retains the released Mac implementation. The installation instructions and Chinese examples now point to platform-specific branches. [Mac installation](https://github.com/notforofficial/codex-cleaner/blob/macos/README.zh-CN.md)
+
 ## 0.2.0
 
 - Add read-only discovery for local task folders whose recorded conversation is missing. Shared workspaces, active tasks, registered projects and unverifiable directories are protected from whole-folder cleanup.

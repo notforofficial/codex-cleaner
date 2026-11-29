@@ -2,21 +2,31 @@
 
 在 Codex 里用中文查找已经没有本地对话记录的任务文件夹，查看占用空间，然后决定怎样清理。对于仍在归档区的对话，可以单独处理对话、单独处理文件，或一次处理两者。每次清理都先显示完整路径和处置方式，等你确认后才执行。[English README](README.md)
 
-## 安装与第一次使用
+## 按操作系统安装
 
-在 Codex 对话框里输入：
+两个版本在 Codex 里都叫 `$codex-cleaner`。在要清理的电脑上，复制对应系统的那一句到 Codex。
+
+**macOS · v0.2.0**　使用原有 Mac 版，整个任务文件夹默认移到访达的废纸篓。[Mac 技能目录](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac 使用示例](skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/main/skills/codex-cleaner
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner
 ```
 
-也可以把仓库中的整个 `skills/codex-cleaner` 文件夹复制到个人技能库 `$CODEX_HOME/skills/`。默认位置是 `~/.codex/skills/codex-cleaner/`。保留目录里的 `scripts` 和 `agents`。在下一轮对话里试一句：
+**Windows · v0.2.1**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。此流程已在一台 Windows 电脑的 C 盘和 E 盘分别实测，Windows 版回归测试 97 项通过。[Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
+
+```text
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
+```
+
+安装后，在下一轮对话里试一句：
 
 > 用 $codex-cleaner 找出原对话已不存在的任务文件夹，按占用空间从大到小列出来，只查看。
 
+也可以从对应平台的分支把整个 `skills/codex-cleaner` 目录复制到本机的 `$CODEX_HOME/skills/` 下。默认个人技能库为 Mac 的 `~/.codex/skills/` 或 Windows 的 `%USERPROFILE%\.codex\skills\`。
+
 运行随技能提供的脚本需要 Python 3.9 或更高版本。永久删除对话还需要本机可用的官方 `codex` 命令，且该版本须支持按 UUID 执行 `codex delete`。解读压缩日志时，工具会依次尝试 Python 的 Zstandard 解码库、`zstd` 命令或具备 Zstandard 支持的 Node.js。遇到影响目录归属判断的读取问题，扫描结果会说明原因。
 
-## 七种可以直接对 Codex 说的话
+## Mac 上可以直接对 Codex 说的话
 
 把「A」替换成归档对话的标题。编号指刚才显示的那份列表。
 
@@ -47,7 +57,7 @@
 
 ## 能选择哪些清理方式
 
-macOS 默认把文件移入系统废纸篓，可在访达中查看。其他平台默认将文件移入 `~/Documents/Codex_Trash`。回收的文件仍占用磁盘空间，直至清空相应位置。文件夹的处置方式和对话的处置方式可以分别指定。
+Mac 版默认把文件夹整体移入系统废纸篓，可在访达中查看。若指定全局选项 `--trash-dir`，则移入你选的普通目录。回收的文件仍占用磁盘空间。文件夹与对话的处置方式可以分别指定。
 
 | 希望的结果 | `clean` 的选项 |
 | --- | --- |
@@ -63,7 +73,7 @@ macOS 默认把文件移入系统废纸篓，可在访达中查看。其他平�
 
 ## 用命令行预览与执行
 
-在仓库根目录运行下面的命令。若已安装技能，在技能目录运行相同命令即可。Windows 环境可将 `python3` 换成合适的 Python 启动命令。
+以下示例适用于 Mac，可在 `macos` 分支的仓库根目录或已安装的技能目录运行。Windows 的 PowerShell 命令及自定义盘符示例见 [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md)。
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json

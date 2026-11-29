@@ -2,15 +2,23 @@
 
 Find the local task folders left behind after a Codex conversation disappears. Preview the exact conversations and folders involved, then decide which to keep, move to Trash, or permanently delete. [中文使用说明](README.zh-CN.md)
 
-## Install
+## Install the version for this computer
 
-Paste this into Codex to install the skill in your personal skill library:
+Both versions appear as `$codex-cleaner`. Paste the command for your operating system into Codex.
+
+**macOS · v0.2.0** keeps the original Mac implementation, which sends entire task folders to Finder Trash by default. [Mac skill](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac examples in Chinese](skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/main/skills/codex-cleaner
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner
 ```
 
-Alternatively, copy the complete `skills/codex-cleaner` directory from this repository into `$CODEX_HOME/skills/` (normally `~/.codex/skills/`). On the next turn, invoke `$codex-cleaner`. Run cleanup from a different chat after archiving the chat you intend to delete. Cleanup starts when you invoke the skill; it does not run in the background when you click Archive or Delete in Codex.
+**Windows · v0.2.1** sends an entire task folder to the Windows Recycle Bin as a single entry. Right-click the entry and select **Restore** to return it to its original location. The Windows regression suite passed all 97 tests. End-to-end tests confirmed restoration on C: and E: on one Windows PC. [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows/README.md) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
+
+```text
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
+```
+
+For a manual installation, copy the complete `skills/codex-cleaner` directory from the matching branch into your personal `$CODEX_HOME/skills/` directory. On the next turn, invoke `$codex-cleaner`. Use a different chat to clean an archived chat. The skill runs when you invoke it in a chat.
 
 ## What to say to Codex
 
@@ -42,7 +50,7 @@ The two decisions are **which objects to select** and **what happens to them**.
 
 Moving a transcript is a local file operation. Official conversation deletion uses the installed `codex delete` command, covers Codex’s associated chat metadata and can include side chats and descendants. The preview lists their IDs. A verified orphan has a directory available for cleanup and no local conversation to delete.
 
-The default file destination on macOS is the **system Trash**. Other platforms use `~/Documents/Codex_Trash` by default. An explicit `--trash-dir` selects a private recovery directory on any platform. Permanently erased files and natively deleted conversations cannot be recovered from the cleanup journal.
+The Mac version sends files to the **system Trash** by default. Pass the global option `--trash-dir` to select an ordinary recovery directory. Permanently erased files and natively deleted conversations cannot be recovered from the cleanup journal.
 
 ## How folders are identified
 
@@ -57,7 +65,7 @@ The scanner supports plain `.jsonl` and Zstandard-compressed `.jsonl.zst`. For c
 
 ## Command-line use
 
-Run from the repository root with Python 3.9 or newer. On systems where Python is called `python`, substitute that executable.
+These macOS examples require Python 3.9 or newer. Run them from the repository root of the `macos` branch or from the installed skill directory. For Windows PowerShell, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows/README.md).
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json
