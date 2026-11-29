@@ -106,6 +106,8 @@ python3 scripts/codex_cleaner.py clean --project "/absolute/path/from/orphans" -
 
 ### Journals and interrupted operations
 
+On macOS the journal records the Trash destination returned by the system. If the destination cannot be verified, inspect that entry and Finder Trash before retrying.
+
 A native deletion journal records the root ID, the confirmed descendant IDs, and the result of checking the local thread index. Review any remaining IDs or an unreadable index before considering another action.
 
 An applied cleanup returns a journal path under `$CODEX_HOME/codex-cleaner/journals/`. Each entry identifies the file or thread, its disposition and progress. Windows recycling also records evidence identifying the Recycle Bin destination. Verify that evidence and the source path before reporting success; an absent source alone is insufficient. If the result is unknown, cancelled, failed or interrupted, inspect the journal, original path and Recycle Bin before taking another action. Do not automatically retry: earlier steps may already have completed.
