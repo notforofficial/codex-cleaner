@@ -1,5 +1,7 @@
 # Xiaohongshu Promotion Pack
 
+> Archived upstream material for v0.1.x. For the current cleanup behavior and installation, see the [English guide](../../README.md) or [中文使用说明](../../README.zh-CN.md).
+
 ## Cover Text Ideas
 
 - Codex 用久了？废项目一键看清

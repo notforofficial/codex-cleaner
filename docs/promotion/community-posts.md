@@ -1,5 +1,7 @@
 # Community Promotion Posts
 
+> Archived upstream material for v0.1.x. For the current cleanup behavior and installation, see the [English guide](../../README.md) or [中文使用说明](../../README.zh-CN.md).
+
 ## GitHub Discussion
 
 Title:

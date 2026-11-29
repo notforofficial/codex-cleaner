@@ -1,3 +1,4 @@
-display_name: Codex Cleaner
-short_description: Review and safely clean local Codex archived sessions and project files with a numbered cleanup menu.
-default_prompt: Use codex-cleaner to scan my archived Codex sessions, then let me choose whether to delete conversations, project files, both, or permanently delete everything.
+interface:
+  display_name: "Codex Cleaner"
+  short_description: "Find leftover Codex task folders and preview local cleanup."
+  default_prompt: "Use $codex-cleaner to find task folders whose local chats are gone and show me their sizes."

@@ -1,170 +1,106 @@
 # Codex Cleaner
 
-Clean local Codex archive clutter without guessing which folder belongs to which conversation.
+Find the local task folders left behind after a Codex conversation disappears. Preview the exact conversations and folders involved, then decide which to keep, move to Trash, or permanently delete. [中文使用说明](README.zh-CN.md)
 
-![Codex Cleaner demo](assets/demo.gif)
+## Install
 
-Current release: `v0.1.3` | Chinese README: [README.zh-CN.md](README.zh-CN.md)
-
-Codex Cleaner is a local Codex Skill and Python cleanup tool. It scans archived Codex sessions, shows readable conversation titles, maps each archived conversation to its local workspace folder, then lets you choose exactly what to clean.
-
-## Why This Exists
-
-Codex can archive conversations, but archived local projects and generated files can still remain on your computer. After enough experiments, your `Documents/Codex` folder may contain many abandoned workspaces that are hard to identify safely.
-
-Codex Cleaner helps answer:
-
-> Which archived conversation created this local folder, and can I delete only the part I no longer need?
-
-## Best For
-
-- Codex Desktop users who archive many conversations.
-- Non-technical users who want Codex to show a numbered cleanup menu.
-- Developers who want a dry-run-first cleanup tool for local Codex workspaces.
-- Users who need separate choices for deleting conversation logs, project files, or both.
-
-## What It Can Clean
-
-Codex Cleaner gives four clear choices:
-
-1. Delete archived conversation only and keep project files.
-2. Delete local project files only and keep the archived conversation.
-3. Move both conversation logs and project files to `Codex_Trash`.
-4. Permanently delete both, with an extra confirmation.
-
-By default, cleanup is conservative. It previews first, moves content to `~/Documents/Codex_Trash`, and refuses project paths outside the configured Codex workspace root unless explicitly overridden.
-
-## Install The Skill
-
-Ask Codex to install the skill from GitHub:
+Paste this into Codex to install the skill in your personal skill library:
 
 ```text
-$skill-installer install https://github.com/manganeseboy/codex-cleaner/tree/main/skills/codex-cleaner
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/main/skills/codex-cleaner
 ```
 
-Restart Codex after installation so the new skill instructions are loaded.
+Alternatively, copy the complete `skills/codex-cleaner` directory from this repository into `$CODEX_HOME/skills/` (normally `~/.codex/skills/`). On the next turn, invoke `$codex-cleaner`. Run cleanup from a different chat after archiving the chat you intend to delete. Cleanup starts when you invoke the skill; it does not run in the background when you click Archive or Delete in Codex.
 
-## Use It Without Commands
+## What to say to Codex
 
-After installing the skill, ask Codex:
+| Intent | Example request |
+| --- | --- |
+| Inspect archives | “Use $codex-cleaner to list my archived chats, their working folders, and their sizes.” |
+| Find leftovers | “Find folders left by missing chats. Show their file counts and sizes, largest first. Put uncertain matches in a separate list.” |
+| Keep the conversation | “Move archived chat A’s **entire task folder**, including work and outputs, to Trash. Keep the chat.” |
+| Keep the task files | “Permanently delete archived chat A through Codex. Keep its task folder.” |
+| Delete the conversation and recover its files if needed | “Permanently delete archived chat A and move its entire task folder to Trash. Show the paths and any child chats before I confirm.” |
+| Clean several folders | “Move folders 2, 4 and 6 from the leftover-folder list to Trash. Show the full paths first.” |
+| Permanently delete both | “Permanently delete archived chat A and its whole task folder. Show me what will be erased before applying.” |
 
-```text
-Use codex-cleaner to scan my archived conversations.
+An inspection is read-only. For cleanup, Codex shows the selected paths, conversation IDs, disposal method and any affected descendant or side chats. Confirm the displayed preview to proceed. If its target or ownership changes, the skill asks you to review a fresh preview.
+
+## What a cleanup can affect
+
+The two decisions are **which objects to select** and **what happens to them**.
+
+| Action for an archived chat | CLI flags following the selector |
+| --- | --- |
+| Move the dedicated folder to Trash and keep the chat | `--files-only` |
+| Move just the local archived transcript to Trash | `--conversation-only` |
+| Move both the local transcript and dedicated folder to Trash | `--target both` |
+| Permanently delete the chat through Codex and keep the folder | `--conversation-only --delete-thread` |
+| Permanently delete the chat through Codex and move the folder to Trash | `--target both --delete-thread` |
+| Permanently erase the folder and keep the chat | `--files-only --permanent` |
+| Permanently delete both the chat and dedicated folder | `--target both --permanent` |
+
+Moving a transcript is a local file operation. Official conversation deletion uses the installed `codex delete` command, covers Codex’s associated chat metadata and can include side chats and descendants. The preview lists their IDs. A verified orphan has a directory available for cleanup and no local conversation to delete.
+
+The default file destination on macOS is the **system Trash**. Other platforms use `~/Documents/Codex_Trash` by default. An explicit `--trash-dir` selects a private recovery directory on any platform. Permanently erased files and natively deleted conversations cannot be recovered from the cleanup journal.
+
+## How folders are identified
+
+`scan` reads local archived logs and reports the recorded working directory, a readable title and available size information. English and Chinese title searches are supported. `orphans` examines dated task directories directly under the configured workspace root. It compares recorded output ownership with local user conversations, archive and active rollouts, project registrations and available desktop records. It classifies unmatched directories as:
+
+- **Orphan.** A dedicated owner was recorded, and that conversation is absent from the local records checked.
+- **Unknown.** The available records do not establish exclusive ownership or are incomplete. The skill can report the directory and its size. Automatic folder cleanup is blocked.
+
+Folder cleanup covers the **whole task directory**, including hidden files, empty directories, `work` and `outputs`. Current/shared workspaces, registered projects, linked task directories, the workspace root and date-level parent folders are protected. A chat’s original working directory alone does not authorize removing it.
+
+The scanner supports plain `.jsonl` and Zstandard-compressed `.jsonl.zst`. For compressed logs it uses an available Python Zstandard decoder, the `zstd` executable, or a Node runtime with Zstandard support. Incomplete ownership evidence is reported. Results describe the local machine and selected Codex profile.
+
+## Command-line use
+
+Run from the repository root with Python 3.9 or newer. On systems where Python is called `python`, substitute that executable.
+
+```sh
+python3 scripts/codex_cleaner.py scan --json
+python3 scripts/codex_cleaner.py orphans --json
+python3 scripts/codex_cleaner.py clean --session-ids FULL_CHAT_UUID --target both --delete-thread --json
 ```
 
-Codex should show a numbered list of archived conversations. Reply with one number, such as `2`, or several numbers, such as `2,3,5`.
+The third command previews native conversation deletion and a move of its dedicated folder to Trash. Replace the illustrative ID with a full ID from your scan. Read the plan, including its paths and descendants. To apply the same approved plan, repeat the command with the token from its `expect` field:
 
-Then Codex should show this menu:
-
-```text
-What should I clean?
-1. Delete archived conversation only - keep project files
-2. Delete local project files only - keep the archived conversation
-3. Delete both conversation and project files - move to Codex_Trash
-4. Permanently delete everything - cannot be restored
+```sh
+python3 scripts/codex_cleaner.py clean --session-ids FULL_CHAT_UUID --target both --delete-thread --json --yes --expect TOKEN_FROM_PREVIEW
 ```
 
-Codex will preview the exact local paths first. Cleanup only happens after confirmation. Option 4 is irreversible and requires an extra explicit confirmation.
+To preview a verified orphan folder instead, use its exact absolute path from `orphans`:
 
-## CLI Quick Start
-
-The CLI is useful for technical users and tests. Python 3.10 or newer is recommended.
-
-Scan archived sessions:
-
-```powershell
-python .\scripts\codex_cleaner.py scan
+```sh
+python3 scripts/codex_cleaner.py clean --project "/absolute/path/from/orphans" --files-only --json
 ```
 
-Show machine-readable JSON:
+| Option | Use |
+| --- | --- |
+| `--session-ids ID [ID ...]`, `--session-id PREFIX` | Select exact archive IDs, or one unambiguous prefix. |
+| `--title TEXT`, `--archive-file NAME` | Select one unambiguous title or archive filename match. |
+| `--index N`, `--indexes N,M` | Select rows in the current archive scan. For a list already shown to a user, retain the full IDs. |
+| `--project PATH`, `--projects PATH [PATH ...]` | Select one or more verified orphan directories. |
+| `--target archive\|project\|both` | Choose transcript, dedicated directory, or both. `--conversation-only` and `--files-only` are the single-target shortcuts. |
+| `--codex-home DIR`, `--archive-dir DIR`, `--codex-root DIR`, `--trash-dir DIR` | Global options, placed **before** the subcommand. Defaults come from `CODEX_HOME` (or `~/.codex`), its `archived_sessions` subdirectory, `~/Documents/Codex` and the platform Trash behavior above. A separate `CODEX_SQLITE_HOME` is respected for the thread database. |
+| `--json`, `--help` | Print structured output or see the subcommand’s options. |
 
-```powershell
-python .\scripts\codex_cleaner.py scan --json
+### Journals and interrupted operations
+
+An applied cleanup returns a journal path under `$CODEX_HOME/codex-cleaner/journals/`. Each entry identifies the file or thread, its disposition, progress and, where available, its recovery destination. If an action fails, inspect the journal and both locations before retrying. Earlier steps may already have completed. Finder Trash and private recovery directories retain moved files until you remove them.
+
+### Compatibility and validation
+
+Native chat deletion requires a compatible local Codex CLI with UUID-based deletion and a readable matching thread store. Local inventory and file disposal use Python and OS facilities. Ownership checks depend on the local Codex storage layout; an unrecognized layout can prevent directory cleanup. The skill reads local metadata and archive logs. Treat exported scans and journals as personal data because they can reveal paths, titles or chat IDs.
+
+The regression suite uses temporary profiles and synthetic conversations. Native chat deletion and the macOS Trash bridge are exercised using test doubles.
+
+```sh
+python3 -m unittest discover -s tests -q
 ```
 
-Preview deleting only the archived conversation/session log while keeping project files:
+## Credits and license
 
-```powershell
-python .\scripts\codex_cleaner.py clean --index 3 --conversation-only
-```
-
-Preview deleting only local project files while keeping the archived conversation:
-
-```powershell
-python .\scripts\codex_cleaner.py clean --index 3 --files-only
-```
-
-Preview moving both the archived conversation and workspace to `Codex_Trash`:
-
-```powershell
-python .\scripts\codex_cleaner.py clean --index 3 --target both
-```
-
-Apply a dry-run result:
-
-```powershell
-python .\scripts\codex_cleaner.py clean --index 3 --target both --yes
-```
-
-Permanently delete instead of moving to `Codex_Trash`:
-
-```powershell
-python .\scripts\codex_cleaner.py clean --index 3 --target both --permanent
-python .\scripts\codex_cleaner.py clean --index 3 --target both --permanent --yes
-```
-
-## Search By Title
-
-The scan table includes a readable `Title` column generated from the conversation's first real user request. English and Chinese conversation titles are both supported, including common file-upload preambles.
-
-English title keyword:
-
-```powershell
-python .\scripts\codex_cleaner.py clean --title "certification agency" --target both
-```
-
-Chinese title keyword:
-
-```powershell
-python .\scripts\codex_cleaner.py clean --title "认证机构" --target both
-```
-
-## Update An Installed Skill
-
-Installed users do not receive automatic push updates from GitHub. The skill is copied into the user's local Codex skills folder, so updating means replacing the old local copy with the latest GitHub version.
-
-Tell users to ask Codex:
-
-```text
-I already installed codex-cleaner. Please remove the old local codex-cleaner skill and reinstall the latest version from:
-https://github.com/manganeseboy/codex-cleaner/tree/main/skills/codex-cleaner
-```
-
-After updating, restart Codex. Users can watch the GitHub repository or follow the [Releases page](https://github.com/manganeseboy/codex-cleaner/releases) for new version reminders.
-
-## Safety Model
-
-- `clean` is a dry run unless `--yes` is provided.
-- Default deletion moves files to `~/Documents/Codex_Trash`.
-- Permanent deletion requires `--permanent --yes`.
-- Workspace deletion is limited to `~/Documents/Codex` by default.
-- The scan warns when multiple archived sessions point at the same workspace.
-- This tool removes local archived session logs and local generated files only.
-- It does not delete cloud-side ChatGPT or Codex conversation history.
-- It cannot hook into Codex's UI archive button.
-
-## Privacy
-
-Codex Cleaner runs locally. It reads local Codex session logs and workspace metadata, and it does not send file contents or session data to any remote service.
-
-## Community Sharing
-
-Want to introduce Codex Cleaner to friends or communities? See:
-
-- [Xiaohongshu promotion copy](docs/promotion/xiaohongshu.md)
-- [Community posts](docs/promotion/community-posts.md)
-- [Friend sharing guide](docs/promotion/share-with-friends.md)
-
-## License
-
-MIT
+This revision builds on the original MIT-licensed Codex Cleaner by manganeseboy and contributors. [Upstream repository](https://github.com/manganeseboy/codex-cleaner) · [MIT license](LICENSE)

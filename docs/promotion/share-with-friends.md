@@ -1,5 +1,7 @@
 # Share With Friends
 
+> Archived upstream material for v0.1.x. For the current cleanup behavior and installation, see the [English guide](../../README.md) or [中文使用说明](../../README.zh-CN.md).
+
 ## One-Sentence Explanation
 
 Codex Cleaner helps Codex users safely find and clean local project folders created by archived Codex conversations.

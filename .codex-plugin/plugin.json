@@ -1,31 +1,37 @@
 {
   "name": "codex-cleaner",
-  "version": "0.1.0",
-  "description": "Safely review and remove local Codex archived sessions and workspace outputs.",
+  "version": "0.2.0",
+  "description": "Review archived Codex conversations, identify orphan task folders and apply a verified cleanup plan.",
   "author": {
-    "name": "Codex Cleaner Contributors",
-    "email": "noreply@example.com",
-    "url": "https://github.com/manganeseboy"
+    "name": "Codex Cleaner Contributors"
   },
-  "homepage": "https://github.com/manganeseboy/codex-cleaner",
-  "repository": "https://github.com/manganeseboy/codex-cleaner",
+  "homepage": "https://github.com/notforofficial/codex-cleaner",
+  "repository": "https://github.com/notforofficial/codex-cleaner",
   "license": "MIT",
-  "keywords": ["codex", "cleanup", "archive", "workspace", "local-files"],
+  "keywords": [
+    "codex",
+    "cleanup",
+    "archive",
+    "workspace",
+    "local-files"
+  ],
   "skills": "./skills/",
   "interface": {
     "displayName": "Codex Cleaner",
-    "shortDescription": "Review and safely clean archived Codex sessions and local outputs.",
-    "longDescription": "Codex Cleaner scans local archived Codex sessions, maps them to workspace folders, and helps users safely move unneeded logs and generated files into a trash folder after confirmation.",
+    "shortDescription": "Review orphan folders and clean selected Codex chats or files.",
+    "longDescription": "Identify dedicated task folders whose local owner is missing, preview exact chat IDs, affected descendants and paths, then choose recoverable or permanent disposal.",
     "developerName": "Codex Cleaner Contributors",
     "category": "Productivity",
-    "capabilities": ["Interactive", "Write"],
-    "websiteURL": "https://github.com/manganeseboy/codex-cleaner",
-    "privacyPolicyURL": "https://github.com/manganeseboy/codex-cleaner#privacy",
-    "termsOfServiceURL": "https://github.com/manganeseboy/codex-cleaner#license",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/notforofficial/codex-cleaner",
+    "termsOfServiceURL": "https://github.com/notforofficial/codex-cleaner#credits-and-license",
     "defaultPrompt": [
-      "Scan my archived Codex sessions.",
-      "Show which Codex projects are safe to clean.",
-      "Dry-run cleanup for this archived session."
+      "Find task folders left by missing local chats.",
+      "Preview moving a selected archived chat’s whole task folder to Trash.",
+      "List archived chats and their working directories."
     ],
     "brandColor": "#2563EB"
   }

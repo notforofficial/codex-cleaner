@@ -1,5 +1,7 @@
 # Project Brief
 
+> Archived upstream material for v0.1.x. For the current cleanup behavior and installation, see the [English guide](README.md) or [中文使用说明](README.zh-CN.md).
+
 ## Product
 
 Codex Cleaner is a local Codex Skill and Python cleanup tool for reviewing archived Codex sessions and the local project folders those sessions created.

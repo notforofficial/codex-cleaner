@@ -1,9 +1,16 @@
+import io
 import json
+import os
+import sqlite3
+import sys
 import tempfile
 import unittest
+from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.codex_cleaner import main, scan_sessions
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/codex-cleaner/scripts"))
+from codex_cleaner import main, scan_sessions
 
 
 def write_session(
@@ -272,218 +279,116 @@ class ScanSessionsTest(unittest.TestCase):
 
 
 class CleanSessionsTest(unittest.TestCase):
-    def test_permanent_clean_deletes_archive_and_project(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            archive_dir = tmp_path / ".codex" / "archived_sessions"
-            archive_dir.mkdir(parents=True)
-            codex_root = tmp_path / "Documents" / "Codex"
-            project = codex_root / "2026-05-15" / "demo"
-            project.mkdir(parents=True)
-            (project / "hello.txt").write_text("hello", encoding="utf-8")
-            archive_file = archive_dir / "rollout-demo.jsonl"
-            write_session(archive_file, "abc123", project)
-            trash_dir = tmp_path / "Documents" / "Codex_Trash"
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name).resolve()
+        self.home = base / ".codex"
+        self.archives = self.home / "archived_sessions"
+        self.archives.mkdir(parents=True)
+        self.root = base / "Documents" / "Codex"
+        self.trash = base / "recovery"
+        self.owners = {}
+        self.db_path = self.home / "state_5.sqlite"
+        sqlite_home = patch.dict(os.environ, {"CODEX_SQLITE_HOME": str(self.home)})
+        sqlite_home.start()
+        self.addCleanup(sqlite_home.stop)
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("CREATE TABLE threads(id, cwd, archived, source, thread_source)")
+            db.execute("CREATE TABLE project_roots(path)")
 
-            exit_code = main(
-                [
-                    "--archive-dir",
-                    str(archive_dir),
-                    "--codex-root",
-                    str(codex_root),
-                    "--trash-dir",
-                    str(trash_dir),
-                    "clean",
-                    "--index",
-                    "1",
-                    "--target",
-                    "both",
-                    "--yes",
-                    "--permanent",
-                ]
-            )
+    def create_session(self, tid, folder):
+        project = self.root / "2026-05-15" / folder
+        project.mkdir(parents=True, exist_ok=True)
+        (project / "result.txt").write_text(folder, encoding="utf-8")
+        archive = self.archives / (tid + ".jsonl")
+        write_session(archive, tid, project)
+        self.owners[tid] = str(project)
+        (self.home / ".codex-global-state.json").write_text(json.dumps({
+            "thread-projectless-output-directories": self.owners,
+        }), encoding="utf-8")
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("INSERT INTO threads VALUES (?, ?, 1, 'vscode', 'user')", (tid, str(project)))
+        return project, archive
 
-            self.assertEqual(exit_code, 0)
-            self.assertFalse(project.exists())
-            self.assertFalse(archive_file.exists())
-            self.assertFalse(trash_dir.exists())
+    def clean(self, *args, ok=True):
+        output = io.StringIO()
+        error = io.StringIO()
+        with redirect_stdout(output), redirect_stderr(error):
+            code = main(["--codex-home", str(self.home), "--codex-root", str(self.root),
+                         "--trash-dir", str(self.trash), "clean", *args, "--json"])
+        if not ok:
+            self.assertNotEqual(code, 0)
+            return error.getvalue()
+        self.assertEqual(code, 0, error.getvalue())
+        return json.loads(output.getvalue())
 
-    def test_permanent_clean_without_yes_is_dry_run(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            archive_dir = tmp_path / ".codex" / "archived_sessions"
-            archive_dir.mkdir(parents=True)
-            codex_root = tmp_path / "Documents" / "Codex"
-            project = codex_root / "2026-05-15" / "demo"
-            project.mkdir(parents=True)
-            (project / "hello.txt").write_text("hello", encoding="utf-8")
-            archive_file = archive_dir / "rollout-demo.jsonl"
-            write_session(archive_file, "abc123", project)
+    def apply(self, *args):
+        preview = self.clean(*args)
+        result = self.clean(*args, "--yes", "--expect", preview["expect"])
+        journal = json.loads(Path(result["journal"]).read_text(encoding="utf-8"))
+        self.assertEqual(journal["state"], "done")
+        return journal["actions"]
 
-            exit_code = main(
-                [
-                    "--archive-dir",
-                    str(archive_dir),
-                    "--codex-root",
-                    str(codex_root),
-                    "clean",
-                    "--index",
-                    "1",
-                    "--target",
-                    "both",
-                    "--permanent",
-                ]
-            )
+    def test_permanent_files_only_keeps_archive_and_creates_no_recovery_copy(self):
+        project, archive = self.create_session("one", "demo")
+        original = archive.read_bytes()
+        actions = self.apply("--index", "1", "--files-only", "--permanent")
+        self.assertEqual([a["disposition"] for a in actions], ["permanent"])
+        self.assertFalse(project.exists())
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertFalse(self.trash.exists())
 
-            self.assertEqual(exit_code, 0)
-            self.assertTrue(project.exists())
-            self.assertTrue(archive_file.exists())
+    def test_permanent_preview_does_not_change_sources_or_create_journal(self):
+        project, archive = self.create_session("one", "demo")
+        args = ["--index", "1", "--files-only", "--permanent"]
+        preview = self.clean(*args)
+        self.assertTrue(preview["plan"]["permanent_files"])
+        self.assertEqual([i["path"] for i in preview["plan"]["items"]], [str(project)])
+        self.clean(*args, "--yes", ok=False)
+        self.assertTrue(archive.is_file())
+        self.assertEqual((project / "result.txt").read_text(encoding="utf-8"), "demo")
+        self.assertFalse(self.trash.exists())
+        self.assertFalse((self.home / "codex-cleaner" / "journals").exists())
 
-    def test_clean_supports_multiple_indexes(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            archive_dir = tmp_path / ".codex" / "archived_sessions"
-            archive_dir.mkdir(parents=True)
-            codex_root = tmp_path / "Documents" / "Codex"
+    def test_multiple_indexes_move_each_archive_and_workspace_once(self):
+        project_one, archive_one = self.create_session("one", "first")
+        project_two, archive_two = self.create_session("two", "second")
+        actions = self.apply("--indexes", "1,2,1")
+        sources = [a["source"] for a in actions]
+        self.assertCountEqual(sources, list(map(str, [project_one, project_two, archive_one, archive_two])))
+        for item in actions:
+            self.assertFalse(Path(item["source"]).exists())
+            recovered = Path(item["destination"])
+            self.assertEqual(recovered.parent, self.trash)
+            self.assertTrue(recovered.exists())
 
-            project_one = codex_root / "one"
-            project_two = codex_root / "two"
-            project_one.mkdir(parents=True)
-            project_two.mkdir(parents=True)
-            archive_one = archive_dir / "one.jsonl"
-            archive_two = archive_dir / "two.jsonl"
-            write_session(archive_one, "one", project_one, user_text="First cleanup")
-            write_session(archive_two, "two", project_two, user_text="Second cleanup")
+    def test_selecting_both_owners_of_shared_workspace_still_blocks_folder_removal(self):
+        project, archive_one = self.create_session("one", "shared")
+        _, archive_two = self.create_session("two", "shared")
+        self.assertIn("Multiple", self.clean("--indexes", "1,2", ok=False))
+        self.assertTrue(project.is_dir())
+        self.assertTrue(archive_one.is_file())
+        self.assertTrue(archive_two.is_file())
+        self.assertFalse(self.trash.exists())
 
-            exit_code = main(
-                [
-                    "--archive-dir",
-                    str(archive_dir),
-                    "--codex-root",
-                    str(codex_root),
-                    "clean",
-                    "--indexes",
-                    "1,2",
-                    "--target",
-                    "archive",
-                    "--yes",
-                    "--permanent",
-                ]
-            )
+    def test_conversation_only_moves_original_transcript_to_recovery(self):
+        project, archive = self.create_session("one", "demo")
+        original = archive.read_bytes()
+        actions = self.apply("--index", "1", "--conversation-only")
+        self.assertEqual([a["source"] for a in actions], [str(archive)])
+        self.assertFalse(archive.exists())
+        self.assertEqual(Path(actions[0]["destination"]).read_bytes(), original)
+        self.assertEqual((project / "result.txt").read_text(encoding="utf-8"), "demo")
 
-            self.assertEqual(exit_code, 0)
-            self.assertFalse(archive_one.exists())
-            self.assertFalse(archive_two.exists())
-            self.assertTrue(project_one.exists())
-            self.assertTrue(project_two.exists())
-
-    def test_clean_multiple_indexes_deduplicates_shared_project(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            archive_dir = tmp_path / ".codex" / "archived_sessions"
-            archive_dir.mkdir(parents=True)
-            codex_root = tmp_path / "Documents" / "Codex"
-            project = codex_root / "shared"
-            project.mkdir(parents=True)
-            (project / "hello.txt").write_text("hello", encoding="utf-8")
-
-            write_session(archive_dir / "one.jsonl", "one", project, user_text="First cleanup")
-            write_session(archive_dir / "two.jsonl", "two", project, user_text="Second cleanup")
-            trash_dir = tmp_path / "Documents" / "Codex_Trash"
-
-            exit_code = main(
-                [
-                    "--archive-dir",
-                    str(archive_dir),
-                    "--codex-root",
-                    str(codex_root),
-                    "--trash-dir",
-                    str(trash_dir),
-                    "clean",
-                    "--indexes",
-                    "1,2",
-                    "--target",
-                    "both",
-                    "--yes",
-                ]
-            )
-
-            self.assertEqual(exit_code, 0)
-            self.assertFalse(project.exists())
-            self.assertTrue(trash_dir.exists())
-            self.assertEqual(len(list(trash_dir.glob("*_project_shared*"))), 1)
-            self.assertEqual(len(list(trash_dir.glob("*_archive_*.jsonl"))), 2)
-
-    def test_conversation_only_keeps_project_files(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            archive_dir = tmp_path / ".codex" / "archived_sessions"
-            archive_dir.mkdir(parents=True)
-            codex_root = tmp_path / "Documents" / "Codex"
-            project = codex_root / "2026-05-15" / "demo"
-            project.mkdir(parents=True)
-            (project / "hello.txt").write_text("hello", encoding="utf-8")
-            archive_file = archive_dir / "rollout-demo.jsonl"
-            write_session(archive_file, "abc123", project)
-            trash_dir = tmp_path / "Documents" / "Codex_Trash"
-
-            exit_code = main(
-                [
-                    "--archive-dir",
-                    str(archive_dir),
-                    "--codex-root",
-                    str(codex_root),
-                    "--trash-dir",
-                    str(trash_dir),
-                    "clean",
-                    "--index",
-                    "1",
-                    "--conversation-only",
-                    "--yes",
-                ]
-            )
-
-            self.assertEqual(exit_code, 0)
-            self.assertTrue(project.exists())
-            self.assertTrue((project / "hello.txt").exists())
-            self.assertFalse(archive_file.exists())
-            self.assertEqual(len(list(trash_dir.glob("*_archive_*.jsonl"))), 1)
-            self.assertEqual(len(list(trash_dir.glob("*_project_*"))), 0)
-
-    def test_files_only_keeps_archived_conversation(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            archive_dir = tmp_path / ".codex" / "archived_sessions"
-            archive_dir.mkdir(parents=True)
-            codex_root = tmp_path / "Documents" / "Codex"
-            project = codex_root / "2026-05-15" / "demo"
-            project.mkdir(parents=True)
-            (project / "hello.txt").write_text("hello", encoding="utf-8")
-            archive_file = archive_dir / "rollout-demo.jsonl"
-            write_session(archive_file, "abc123", project)
-            trash_dir = tmp_path / "Documents" / "Codex_Trash"
-
-            exit_code = main(
-                [
-                    "--archive-dir",
-                    str(archive_dir),
-                    "--codex-root",
-                    str(codex_root),
-                    "--trash-dir",
-                    str(trash_dir),
-                    "clean",
-                    "--index",
-                    "1",
-                    "--files-only",
-                    "--yes",
-                ]
-            )
-
-            self.assertEqual(exit_code, 0)
-            self.assertFalse(project.exists())
-            self.assertTrue(archive_file.exists())
-            self.assertEqual(len(list(trash_dir.glob("*_project_demo*"))), 1)
-            self.assertEqual(len(list(trash_dir.glob("*_archive_*.jsonl"))), 0)
+    def test_files_only_moves_workspace_and_preserves_original_transcript(self):
+        project, archive = self.create_session("one", "demo")
+        original = archive.read_bytes()
+        actions = self.apply("--index", "1", "--files-only")
+        self.assertEqual([a["source"] for a in actions], [str(project)])
+        self.assertFalse(project.exists())
+        self.assertEqual((Path(actions[0]["destination"]) / "result.txt").read_text(encoding="utf-8"), "demo")
+        self.assertEqual(archive.read_bytes(), original)
 
 
 if __name__ == "__main__":

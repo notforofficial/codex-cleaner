@@ -1,5 +1,7 @@
 # Page Map
 
+> Archived upstream material for v0.1.x. For the current cleanup behavior and installation, see the [English guide](README.md) or [中文使用说明](README.zh-CN.md).
+
 ## README.md
 
 English landing page for GitHub visitors. It explains the problem, target users, Skill install command, no-command workflow, CLI examples, safety model, privacy model, and promotion resources.

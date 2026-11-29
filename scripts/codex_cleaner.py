@@ -4,14 +4,28 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
+import hashlib
+import hmac
 import json
 import os
-import shutil
+import stat
+from collections import Counter, defaultdict
+from contextlib import contextmanager
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
+
+if __package__:
+    from .archives import default_codex_home, scan_archive_metadata
+    from .disposal import execute_actions
+    from .native_threads import native_plan, native_command, delete_native
+    from .workspaces import inventory
+else:
+    from archives import default_codex_home, scan_archive_metadata
+    from disposal import execute_actions
+    from native_threads import native_plan, native_command, delete_native
+    from workspaces import inventory
 
 
 @dataclass
@@ -27,60 +41,6 @@ class SessionRecord:
     project_file_count: int
     project_dir_count: int
     shared_project_count: int = 1
-
-
-def default_home() -> Path:
-    return Path.home()
-
-
-def default_archive_dir() -> Path:
-    return default_home() / ".codex" / "archived_sessions"
-
-
-def default_codex_root() -> Path:
-    return default_home() / "Documents" / "Codex"
-
-
-def default_trash_dir() -> Path:
-    return default_home() / "Documents" / "Codex_Trash"
-
-
-def resolve_path(value: str | Path) -> Path:
-    return Path(value).expanduser().resolve()
-
-
-def is_relative_to(child: Path, parent: Path) -> bool:
-    try:
-        child.relative_to(parent)
-        return True
-    except ValueError:
-        return False
-
-
-def read_session_details(path: Path) -> tuple[dict | None, str]:
-    meta: dict | None = None
-    first_user_text = ""
-
-    try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                if not line.strip():
-                    continue
-                item = json.loads(line)
-                if item.get("type") == "session_meta":
-                    meta = item.get("payload") or {}
-                    if first_user_text:
-                        break
-                    continue
-
-                if not first_user_text:
-                    first_user_text = extract_user_text(item)
-                if meta and first_user_text:
-                    break
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-        return None, ""
-
-    return meta, first_user_text
 
 
 def extract_user_text(item: dict) -> str:
@@ -263,45 +223,38 @@ def dir_stats(path: Path) -> tuple[int, int, int]:
     return total_size, file_count, dir_count
 
 
-def scan_sessions(archive_dir: Path) -> list[SessionRecord]:
-    records: list[SessionRecord] = []
-
-    if not archive_dir.exists():
-        return records
-
-    for path in sorted(archive_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True):
-        meta, first_user_text = read_session_details(path)
-        if not meta:
-            continue
-
-        session_id = str(meta.get("id") or "")
+def read_records(archive_dir: Path, *, stats_root: Path | None = None, sizes: bool = False):
+    items, warnings = scan_archive_metadata(archive_dir, extract_user_text)
+    records = []
+    counts = Counter()
+    stats = {}
+    for item in items:
+        meta = item["meta"]
+        path = item["path"]
         cwd = str(meta.get("cwd") or "")
-        cwd_path = Path(cwd) if cwd else Path()
-        exists = bool(cwd and cwd_path.exists())
-        size, files, dirs = dir_stats(cwd_path) if exists else (0, 0, 0)
-
-        records.append(
-            SessionRecord(
-                archive_file=path.name,
-                archive_path=str(path),
-                session_id=session_id,
-                title=make_title(meta, first_user_text, cwd, session_id),
-                timestamp=str(meta.get("timestamp") or ""),
-                cwd=cwd,
-                project_exists=exists,
-                project_size_bytes=size,
-                project_file_count=files,
-                project_dir_count=dirs,
-            )
-        )
-
-    cwd_counts: dict[str, int] = {}
+        session_id = str(meta.get("id") or "")
+        cwd_path = Path(cwd)
+        valid = bool(cwd) and cwd_path.is_absolute()
+        exists = valid and cwd_path.is_dir()
+        # Size scans are optional: a cleanup preview never walks unrelated projects.
+        in_scope = stats_root is None or (valid and stats_root in cwd_path.parents)
+        if sizes and exists and in_scope and cwd_path not in stats:
+            stats[cwd_path] = dir_stats(cwd_path)
+        size, files, dirs = stats.get(cwd_path, (0, 0, 0))
+        records.append(SessionRecord(path.name, str(path), session_id,
+                                     make_title(meta, item["text"], cwd, session_id),
+                                     str(meta.get("timestamp") or ""), cwd, exists, size, files, dirs))
+        if valid:
+            counts[os.path.normcase(os.path.normpath(cwd))] += 1
     for record in records:
-        if record.cwd:
-            cwd_counts[record.cwd] = cwd_counts.get(record.cwd, 0) + 1
-    for record in records:
-        record.shared_project_count = cwd_counts.get(record.cwd, 1)
+        record.shared_project_count = counts.get(os.path.normcase(os.path.normpath(record.cwd)), 1)
+    return records, warnings
 
+
+def scan_sessions(archive_dir: Path) -> list[SessionRecord]:
+    records, warnings = read_records(archive_dir, sizes=True)
+    for warning in warnings:
+        print(warning, file=sys.stderr)
     return records
 
 
@@ -404,176 +357,250 @@ def choose_records(
     return []
 
 
-def unique_paths(paths: Iterable[Path]) -> list[Path]:
-    unique: list[Path] = []
-    seen: set[str] = set()
-    for path in paths:
-        key = str(path)
-        if key in seen:
-            continue
-        unique.append(path)
-        seen.add(key)
-    return unique
+def absolute(value: str | Path) -> Path:
+    path = Path(value).expanduser()
+    if ".." in path.parts:
+        raise ValueError("Please use an unambiguous path without '..'.")
+    return path.absolute()
 
 
-def unique_destination(trash_dir: Path, source: Path, label: str) -> Path:
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    safe_name = source.name.replace(" ", "_") or "item"
-    destination = trash_dir / f"{stamp}_{label}_{safe_name}"
-    counter = 2
-    while destination.exists():
-        destination = trash_dir / f"{stamp}_{label}_{safe_name}_{counter}"
-        counter += 1
-    return destination
+def archive_inputs(directory, root, *, sizes=False, optional_default=False):
+    if optional_default:
+        try:
+            directory.lstat()
+        except FileNotFoundError:
+            # New profiles may have no archive tree until the first chat is archived.
+            if directory.parent.is_dir():
+                return [], [], {}
+    records, warnings = read_records(directory, sizes=sizes, stats_root=root)
+    claims = defaultdict(set)
+    for r in records:
+        if r.session_id:
+            claims[r.cwd].add(r.session_id)
+    return records, warnings, claims
 
 
-def remove_or_trash(path: Path, trash_dir: Path, permanent: bool, dry_run: bool, label: str) -> str:
-    if not path.exists():
-        return f"missing: {path}"
+def fingerprint(path: Path, kind: str) -> list[int]:
+    st = path.lstat()
+    if kind == "archive" and not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"Not a regular archive file: {path}")
+    if kind == "project" and not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"Not a workspace directory: {path}")
+    return [st.st_dev, st.st_ino, st.st_mode, st.st_mtime_ns, st.st_size]
 
-    if dry_run:
-        action = "permanently delete" if permanent else "move to trash"
-        return f"dry-run: would {action}: {path}"
 
-    if permanent:
-        if path.is_dir():
-            shutil.rmtree(path)
+def selected_records(records, args):
+    if args.session_ids:
+        matches = []
+        for ident in dict.fromkeys(args.session_ids):
+            candidates = [r for r in records if r.session_id == ident]
+            if len(candidates) != 1:
+                raise ValueError(f"Expected one archived record for full ID {ident}.")
+            matches.extend(candidates)
+        return matches
+    matches = choose_records(records, args.session_id, args.archive_file, args.index, args.indexes, args.title)
+    if not matches:
+        raise ValueError("No matching archived session. For a missing chat, run orphans.")
+    return matches
+
+
+def build_plan(args):
+    home, root, archive = args.home_path, args.root_path, args.archive_path
+    records, warnings, claims = archive_inputs(archive, root, optional_default=args.archive_dir is None)
+    target = args.target or "both"
+    direct_paths = [args.project] if args.project else args.projects
+    use_files = target in ("both", "project")
+    use_chat = target in ("both", "archive")
+    if direct_paths and args.target is None:
+        target, use_files, use_chat = "project", True, False
+    if direct_paths and use_chat:
+        raise ValueError("An orphan directory has no chat to delete; select files only.")
+    if args.delete_thread and not use_chat:
+        raise ValueError("A files-only plan cannot include native conversation deletion.")
+    native = use_chat and (args.delete_thread or args.permanent)
+    chosen = [] if direct_paths else selected_records(records, args)
+    selected_ids = {r.session_id for r in chosen}
+    if "" in selected_ids:
+        raise ValueError("Missing thread ID. Cannot lock the selection to its preview.")
+    actions = []
+    owners = {}
+    if use_files:
+        inv = inventory(home, root, claims)
+        inv.errors.extend(w for w in warnings if w.startswith("[incomplete]"))
+        paths = [absolute(p) for p in direct_paths] if direct_paths else []
+        for record in chosen:
+            path = inv.output_for(record.session_id)
+            if path is None:
+                raise ValueError(f"No unique task output directory is recorded for {record.session_id}.")
+            paths.append(path)
+        for path in sorted(set(paths)):
+            inv.check_workspace(path, selected_ids)
+            owners[str(path)] = sorted(inv.owner_ids(path))
+            actions.append(("project", path))
+    if use_chat and not native:
+        for path in sorted({Path(r.archive_path) for r in chosen}):
+            if archive.is_symlink() or path.resolve() != archive.resolve() / path.relative_to(archive):
+                raise ValueError(f"Linked archive paths are protected: {path}")
+            actions.append(("archive", path))
+    archive_files = {r.session_id: Path(r.archive_path) for r in chosen}
+    threads = native_plan(home, sorted(selected_ids), archive_files) if native else {}
+    cli = native_command() if threads else None
+    plan = {
+        "version": 1, "scope": target, "permanent_files": args.permanent,
+        "selected_ids": sorted(selected_ids),
+        "selected_archives": sorted((r.session_id, r.archive_path) for r in chosen),
+        "workspace_owners": owners,
+        "archive_root": str(archive), "codex_home": str(home), "workspace_root": str(root),
+        "trash": str(absolute(args.trash_dir)) if args.trash_dir else (
+            "macOS Trash" if sys.platform == "darwin" else str(Path.home() / "Documents" / "Codex_Trash")),
+        "items": [{"kind": kind, "path": str(p), "identity": fingerprint(p, kind)} for kind, p in actions],
+        "native_threads": threads, "native_cli": cli,
+    }
+    token = hashlib.sha256(json.dumps(plan, ensure_ascii=True, sort_keys=True).encode()).hexdigest()
+    return plan, token, warnings
+
+
+def show_plan(plan, token, as_json, warnings):
+    if as_json:
+        print(json.dumps({"plan": plan, "expect": token, "warnings": warnings}, ensure_ascii=False, indent=2))
+        return
+    for warning in warnings:
+        print(warning, file=sys.stderr)
+    for tid in plan["selected_ids"]:
+        print(f"Selected archived conversation: {tid}")
+    for item in plan["items"]:
+        operation = "permanently delete" if plan["permanent_files"] else f'move to {plan["trash"]}'
+        print(f'{operation} [{item["kind"]}]: {item["path"]}')
+    for tid, children in plan["native_threads"].items():
+        print(f"Official Codex permanent chat deletion: {tid}; linked child/side chats: {children}")
+    print("Preview token:", token)
+
+
+@contextmanager
+def serialize_apply(home: Path):
+    # Independent CLI invocations must not dispose of the same preview concurrently.
+    guard = home / "codex-cleaner"
+    guard.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (guard / "apply.lock").open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            if handle.seek(0, os.SEEK_END) == 0:
+                handle.write(b"0")
+                handle.flush()
+            handle.seek(0)
+            lock = lambda: msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         else:
-            path.unlink()
-        return f"deleted: {path}"
-
-    trash_dir.mkdir(parents=True, exist_ok=True)
-    destination = unique_destination(trash_dir, path, label)
-    shutil.move(str(path), str(destination))
-    return f"moved: {path} -> {destination}"
-
-
-def resolve_clean_target(args: argparse.Namespace) -> str:
-    if args.conversation_only:
-        return "archive"
-    if args.files_only:
-        return "project"
-    return args.target
+            import fcntl
+            lock = lambda: fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            lock()
+        except OSError as exc:
+            raise ValueError("Another cleanup is applying. Retry after it finishes.") from exc
+        yield
 
 
-def print_clean_mode(target: str) -> None:
-    if target == "archive":
-        print("Conversation-only mode. Project files will be kept.")
-    elif target == "project":
-        print("Files-only mode. Archived conversation logs will be kept.")
+def clean(args) -> int:
+    plan, token, warnings = build_plan(args)
+    if not args.yes:
+        show_plan(plan, token, args.json, warnings)
+        return 0
+    if not args.expect or not hmac.compare_digest(token, args.expect):
+        raise ValueError("The preview is missing or has changed. Preview again and confirm the displayed scope.")
+    actions = [(item["kind"], Path(item["path"])) for item in plan["items"]]
+    scopes = plan["native_threads"]
+    archive_by_id = dict(plan["selected_archives"])
+
+    def remove_thread(tid):
+        delete_native(plan["native_cli"], args.home_path, tid, scopes[tid], Path(archive_by_id[tid]))
+    def before_file(kind, path):
+        if kind == "project":
+            _, notices, claims = archive_inputs(args.archive_path, args.root_path, optional_default=args.archive_dir is None)
+            refreshed = inventory(args.home_path, args.root_path, claims)
+            refreshed.errors.extend(w for w in notices if w.startswith("[incomplete]"))
+            refreshed.check_workspace(path, set(plan["selected_ids"]))
+            if sorted(refreshed.owner_ids(path)) != plan["workspace_owners"][str(path)]:
+                raise ValueError("Workspace ownership changed since the preview.")
+    signatures = {Path(i["path"]): i["identity"] for i in plan["items"]}
+    with serialize_apply(args.home_path):
+        journal = execute_actions(actions, permanent=args.permanent,
+                                  trash_dir=absolute(args.trash_dir) if args.trash_dir else None,
+                                  journal_dir=args.home_path / "codex-cleaner" / "journals",
+                                  thread_ids=list(scopes), delete_thread=remove_thread if scopes else None,
+                                  expected_fingerprints=signatures, before_file=before_file)
+    if args.json:
+        print(json.dumps({"applied": True, "journal": str(journal)}, ensure_ascii=False))
     else:
-        print("Conversation-and-files mode. Archived logs and project files are selected.")
-
-
-def clean(args: argparse.Namespace) -> int:
-    archive_dir = resolve_path(args.archive_dir)
-    codex_root = resolve_path(args.codex_root)
-    trash_dir = resolve_path(args.trash_dir)
-    records = scan_sessions(archive_dir)
-    target = resolve_clean_target(args)
-
-    selected_archives: list[Path] = []
-    selected_projects: list[Path] = []
-
-    if args.project:
-        selected_projects = [resolve_path(args.project)]
-    else:
-        selected_records = choose_records(records, args.session_id, args.archive_file, args.index, args.indexes, args.title)
-        if not selected_records:
-            print("No matching archived session found.", file=sys.stderr)
-            return 2
-        for record in selected_records:
-            print(f"Selected: [{records.index(record) + 1}] {record.title}")
-        selected_archives = unique_paths(resolve_path(record.archive_path) for record in selected_records)
-        selected_projects = unique_paths(resolve_path(record.cwd) for record in selected_records if record.cwd)
-
-    if target in ("archive", "both") and not selected_archives:
-        print("No archive file selected.", file=sys.stderr)
-        return 2
-
-    if target in ("project", "both") and not selected_projects:
-        print("No project folder selected.", file=sys.stderr)
-        return 2
-
-    for selected_archive in selected_archives:
-        if not is_relative_to(selected_archive, archive_dir):
-            print(f"Refusing archive outside archive dir: {selected_archive}", file=sys.stderr)
-            return 3
-
-    for selected_project in selected_projects:
-        if not args.allow_outside_codex_root and not is_relative_to(selected_project, codex_root):
-            print(f"Refusing project outside Codex root: {selected_project}", file=sys.stderr)
-            print(f"Codex root: {codex_root}", file=sys.stderr)
-            return 3
-
-    dry_run = not args.yes
-    print_clean_mode(target)
-    if dry_run:
-        print("Dry run only. Re-run with --yes to apply.")
-    elif args.permanent:
-        print("Permanent deletion enabled. Items will not be moved to trash.")
-
-    actions: list[str] = []
-    if target in ("project", "both"):
-        for selected_project in selected_projects:
-            actions.append(remove_or_trash(selected_project, trash_dir, args.permanent, dry_run, "project"))
-    if target in ("archive", "both"):
-        for selected_archive in selected_archives:
-            actions.append(remove_or_trash(selected_archive, trash_dir, args.permanent, dry_run, "archive"))
-
-    for action in actions:
-        print(action)
-
+        print(f"Completed. Recovery and progress journal: {journal}")
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Inspect and safely clean local Codex archived sessions and workspaces.")
-    parser.add_argument("--archive-dir", default=str(default_archive_dir()), help="Archived sessions directory.")
-    parser.add_argument("--codex-root", default=str(default_codex_root()), help="Allowed Codex workspace root.")
-    parser.add_argument("--trash-dir", default=str(default_trash_dir()), help="Trash directory for non-permanent cleanups.")
-
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    scan_parser = subparsers.add_parser("scan", help="List archived sessions and their workspaces.")
-    scan_parser.add_argument("--json", action="store_true", help="Output JSON.")
-
-    clean_parser = subparsers.add_parser("clean", help="Clean an archive file, project directory, or both.")
-    selector = clean_parser.add_mutually_exclusive_group(required=True)
-    selector.add_argument("--index", type=int, help="1-based row number from the scan table.")
-    selector.add_argument("--indexes", help="Comma-separated row numbers from the scan table, such as 2,3,5.")
-    selector.add_argument("--title", help="Text contained in the conversation title.")
-    selector.add_argument("--session-id", help="Session id prefix to clean.")
-    selector.add_argument("--archive-file", help="Archived session file name or prefix to clean.")
-    selector.add_argument("--project", help="Project directory to clean directly.")
-    clean_parser.add_argument("--target", choices=("archive", "project", "both"), default="both", help="What to clean.")
-    clean_mode = clean_parser.add_mutually_exclusive_group()
-    clean_mode.add_argument("--conversation-only", action="store_true", help="Clean only archived conversation/session logs and keep project files.")
-    clean_mode.add_argument("--files-only", action="store_true", help="Clean only local project/workspace files and keep archived conversation logs.")
-    clean_parser.add_argument("--yes", action="store_true", help="Apply changes. Without this, clean is a dry run.")
-    clean_parser.add_argument("--permanent", action="store_true", help="Permanently delete instead of moving to trash.")
-    clean_parser.add_argument("--allow-outside-codex-root", action="store_true", help="Allow project cleanup outside --codex-root.")
-
+    parser = argparse.ArgumentParser(description="Inspect archived Codex chats and their dedicated workspaces.")
+    parser.add_argument("--codex-home", help="Default: CODEX_HOME or ~/.codex.")
+    parser.add_argument("--archive-dir", help="Default: archived_sessions under the selected Codex home.")
+    parser.add_argument("--codex-root", default=str(Path.home() / "Documents" / "Codex"))
+    parser.add_argument("--trash-dir", help="Use a private recovery directory instead of the platform default.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("scan", "orphans"):
+        commands.add_parser(name).add_argument("--json", action="store_true")
+    action = commands.add_parser("clean")
+    sel = action.add_mutually_exclusive_group(required=True)
+    sel.add_argument("--index", type=int)
+    sel.add_argument("--indexes", help="Comma-separated row numbers from the current scan.")
+    sel.add_argument("--title")
+    sel.add_argument("--session-id", help="A unique ID prefix.")
+    sel.add_argument("--session-ids", nargs="+", help="Exact IDs from the displayed scan.")
+    sel.add_argument("--archive-file")
+    sel.add_argument("--project", help="An identified orphan task directory.")
+    sel.add_argument("--projects", nargs="+", help="Identified orphan directories.")
+    mode = action.add_mutually_exclusive_group()
+    mode.add_argument("--target", choices=["archive", "project", "both"])
+    mode.add_argument("--conversation-only", dest="target", action="store_const", const="archive")
+    mode.add_argument("--files-only", dest="target", action="store_const", const="project")
+    action.add_argument("--delete-thread", action="store_true", help="Use native permanent chat deletion; workspace disposal is independent.")
+    action.add_argument("--permanent", action="store_true", help="Permanently dispose of the selected items. Chats use native Codex deletion.")
+    action.add_argument("--expect", help="Token from the exact preview shown to the user.")
+    action.add_argument("--yes", action="store_true")
+    action.add_argument("--json", action="store_true")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    if args.command == "scan":
-        records = scan_sessions(resolve_path(args.archive_dir))
-        if args.json:
-            print(json.dumps([asdict(record) for record in records], indent=2, ensure_ascii=False))
+    import sqlite3
+    import subprocess
+    args = build_parser().parse_args(argv)
+    try:
+        args.home_path = absolute(args.codex_home or default_codex_home())
+        args.archive_path = absolute(args.archive_dir or args.home_path / "archived_sessions")
+        args.root_path = absolute(args.codex_root)
+        if args.command == "clean":
+            return clean(args)
+        records, warnings, claims = archive_inputs(args.archive_path, args.root_path,
+                                                  sizes=(args.command == "scan"), optional_default=args.archive_dir is None)
+        if args.command == "scan":
+            if args.json:
+                print(json.dumps([asdict(record) for record in records], indent=2, ensure_ascii=False))
+            else:
+                print_table(records)
         else:
-            print_table(records)
+            inv = inventory(args.home_path, args.root_path, claims)
+            warnings = list(inv.errors) + warnings
+            inv.errors.extend(w for w in warnings if w.startswith("[incomplete]"))
+            results = inv.orphans()
+            if args.json:
+                print(json.dumps({"workspaces": results, "warnings": warnings}, indent=2, ensure_ascii=False))
+            else:
+                for row in results:
+                    size = "unknown" if row["bytes"] is None else human_size(row["bytes"])
+                    print(f'{row["status"]}  {size}  {row["path"]}  {row["reason"]}')
+                if not results:
+                    print("No unmatched dated task directories found.")
+        for warning in warnings:
+            print(warning, file=sys.stderr)
         return 0
-
-    if args.command == "clean":
-        return clean(args)
-
-    parser.print_help()
-    return 1
+    except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.SubprocessError) as error:
+        print(str(error), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

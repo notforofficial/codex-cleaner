@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Add read-only discovery for local task folders whose recorded conversation is missing. Shared workspaces, active tasks, registered projects and unverifiable directories are protected from whole-folder cleanup.
+- Bind cleanup to the exact preview token, conversation IDs, file identities and scope. Apply with `--yes --expect TOKEN`.
+- Support explicit native chat deletion and preview its known descendants independently of folder disposal. Local transcript moves remain available.
+- Use system Trash on macOS and record per-item results and recovery destinations in a journal.
+- Read plain and compressed archive logs. Report incomplete metadata and protect directories referenced by active logs even when the thread database has not indexed them.
+- Add English and Chinese natural-language examples, a full CLI reference and regression tests using synthetic profiles.
+
+## Upstream development before 0.2.0
 
 - Added automatic repair for common GBK/UTF-8 and Latin-1/UTF-8 mojibake in scanned conversation titles.
 - Stopped treating `AGENTS.md` instruction blocks as conversation titles.
