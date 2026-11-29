@@ -4,7 +4,7 @@
 
 ## 按操作系统安装
 
-两个平台当前都是 0.2.1 版，安装后都叫 `$codex-cleaner`。发布标签的前缀对应操作系统。在要清理的电脑上，复制对应系统的那一句到 Codex。
+macOS 和 Windows 当前都是 0.2.1 版，安装后都叫 `$codex-cleaner`。两个平台运行技能脚本都需要 Python 3.9 或更高版本。在要使用技能的电脑上，把对应系统的安装命令发给 Codex。
 
 **macOS 0.2.1**　默认将整个任务文件夹移到访达的废纸篓。[发布标签 `macos-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/macos-v0.2.1) · [Mac 使用示例](https://github.com/notforofficial/codex-cleaner/blob/macos-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
@@ -18,17 +18,28 @@
 用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner
 ```
 
-安装后，在下一轮对话里试一句：
+手动安装时，从对应平台的正式标签把整个 `skills/codex-cleaner` 目录复制到本机的 `$CODEX_HOME/skills/` 下。默认个人技能库为 macOS 的 `~/.codex/skills/` 或 Windows 的 `%USERPROFILE%\.codex\skills\`。
 
-> 用 $codex-cleaner 找出原对话已不存在的任务文件夹，按占用空间从大到小列出来，只查看。
+## 第一次只读扫描
 
-也可以打开对应平台的正式标签，把整个 `skills/codex-cleaner` 目录复制到本机的 `$CODEX_HOME/skills/` 下。默认个人技能库为 Mac 的 `~/.codex/skills/` 或 Windows 的 `%USERPROFILE%\.codex\skills\`。
+安装后，可以把下面这句话发给 Codex。
 
-运行随技能提供的脚本需要 Python 3.9 或更高版本。永久删除对话还需要本机可用的官方 `codex` 命令，且该版本须支持按 UUID 执行 `codex delete`。解读压缩日志时，工具会依次尝试 Python 的 Zstandard 解码库、`zstd` 命令或具备 Zstandard 支持的 Node.js。遇到影响目录归属判断的读取问题，扫描结果会说明原因。
+> 用 $codex-cleaner 找出本机已找不到原对话的任务文件夹。告诉我扫了哪个根目录，按占用空间从大到小列出文件夹和文件数，归属不确定的单独列。只查看。
 
-## Mac 上可以直接对 Codex 说的话
+默认扫描 `~/Documents/Codex`。如果 Windows 上的任务放在 `E:\Codex`，可以在提问里加一句“请以 `E:\Codex` 为任务根目录扫描”。扫描完成后，若结果为 0 项且没有警告，表示在这次选定的根目录下没有发现候选文件夹。
 
-把「A」替换成归档对话的标题。编号指刚才显示的那份列表。
+下面是一次合成数据测试的结果。扫描的根目录是名为 `tasks` 的临时文件夹，表中路径均相对于该目录。
+
+| 任务文件夹 | 状态 | 文件数 | 字节 |
+| --- | --- | ---: | ---: |
+| `2026-01-01/draft-a` | `orphan` | 1 | 12 |
+| `2026-01-01/draft-b` | `unknown` | 1 | 7 |
+
+`draft-a` 有明确的归属记录，本机已找不到原对话，可以进入清理预览。`draft-b` 只在备份中出现，归属仍待核实。
+
+## macOS 和 Windows 上都可以对 Codex 说的话
+
+把「A」替换成归档对话的标题。编号指刚才显示的那份列表。以下示例中的“废纸篓”在 Windows 上叫“回收站”。
 
 | 你想做什么 | 可以这样说 |
 | --- | --- |
@@ -44,9 +55,11 @@
 
 ## 怎样判断目录是否可以清理
 
-`scan` 从本地归档日志中读取标题、对话 ID 和当时的工作目录，支持普通 `.jsonl` 和压缩的 `.jsonl.zst`。中英文标题均可搜索。扫描表的 `Shared` 是归档记录共用同一工作目录的数量；执行清理时还会核对活跃对话和正式登记的项目。工作目录位于任务根目录以外时，扫描不会递归统计该目录的大小。
+`scan` 从本地归档日志中读取标题、对话 ID 和当时的工作目录，支持普通 `.jsonl` 和压缩的 `.jsonl.zst`。中英文标题均可搜索。扫描表的 `Shared cwd` 列显示有多少条归档记录使用同一个工作目录。执行清理时还会核对活跃对话和正式登记的项目。工作目录位于任务根目录以外时，扫描不会递归统计该目录的大小。
 
-`orphans` 从磁盘上的 `~/Documents/Codex/YYYY-MM-DD/任务目录` 出发，核对 Codex 保存的专用输出目录映射、活跃和归档记录、桌面索引与项目根目录。结果按证据分两类：
+解读压缩日志时，工具会依次尝试 Python 的 Zstandard 解码库、`zstd` 命令或具备 Zstandard 支持的 Node.js。遇到影响目录归属判断的读取问题，扫描结果会说明原因。
+
+`orphans` 检查所选任务根目录下的 `YYYY-MM-DD/任务目录`，核对 Codex 保存的专用输出目录映射、活跃和归档记录、桌面索引与项目根目录。结果按证据分两类：
 
 | 状态 | 意义与可用操作 |
 | --- | --- |
@@ -69,7 +82,7 @@ Mac 版默认把文件夹整体移入系统废纸篓，可在访达中查看。�
 | 永久删除整个任务目录，保留对话 | `--files-only --permanent` |
 | 通过 Codex 永久删除对话，并永久删除整个任务目录 | `--target both --permanent` |
 
-回收本地归档日志仅移动对应文件。需要正式删除对话时，工具调用官方 Codex CLI，先列出会随之删除的子对话与附属对话，再交由 Codex 处理相关记录。永久删除的对话或文件无法通过本工具恢复。对已确认的残留目录，可以单独选择文件夹；它的原对话已不在本机记录中。
+回收本地归档日志仅移动对应文件。永久删除对话需要本机的官方 Codex CLI 支持按 UUID 执行 `codex delete`。工具会先列出随之删除的子对话与附属对话，再交由 Codex 处理相关记录。永久删除的对话或文件无法通过本工具恢复。对已确认的残留目录，可以单独选择文件夹；它的原对话已不在本机记录中。
 
 ## 用命令行预览与执行
 
