@@ -4,15 +4,15 @@
 
 ## 安装与第一次使用
 
-这是由 `windows` 分支维护的 **Windows 发行线**，发行标签为 `windows-v0.2.2`。macOS 版本独立固定在 [v0.2.1 技能入口](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner)。
+本页对应 **Windows 0.2.1**。[Windows 发行记录（windows-v0.2.1）](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.1) · [macOS 技能（macos-v0.2.1）](https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner)
 
 Windows 用户在 Codex 对话框里输入：
 
 ```text
-用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner
 ```
 
-也可以把 Windows 分支中的整个 `skills/codex-cleaner` 文件夹复制到个人技能库 `$CODEX_HOME/skills/`。默认位置是 `~/.codex/skills/codex-cleaner/`。保留目录里的 `scripts` 和 `agents`。在下一轮对话里试一句：
+也可以把 [windows-v0.2.1 的整个技能文件夹](https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner)复制到个人技能库 `$CODEX_HOME/skills/`。默认位置是 `~/.codex/skills/codex-cleaner/`。保留目录里的 `scripts` 和 `agents`。在下一轮对话里试一句：
 
 > 用 $codex-cleaner 找出原对话已不存在的任务文件夹，按占用空间从大到小列出来，只查看。
 

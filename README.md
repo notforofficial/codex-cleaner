@@ -2,19 +2,19 @@
 
 Find the local task folders left behind after a Codex conversation disappears. Preview the exact conversations and folders involved, then decide which to keep, move to Trash, or permanently delete. [中文使用说明](README.zh-CN.md)
 
-This is the Windows release line: package version **0.2.2**, with the release tag **`windows-v0.2.2`**. It uses the Windows Shell Recycle Bin for default file disposal and preserves explicit private recovery and permanent modes. The separate Mac release remains [v0.2.1](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1).
+Windows **0.2.1** uses the Windows Shell Recycle Bin by default. You can also choose a private recovery directory or permanent deletion. [Windows release (windows-v0.2.1)](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.1)
 
 ## Install
 
-On Windows, use the dedicated `windows` branch to install the skill in your personal library:
+On Windows, paste this line into a Codex chat.
 
 ```text
-$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner
 ```
 
-Alternatively, copy the complete `skills/codex-cleaner` directory from this repository into `$CODEX_HOME/skills/` (normally `~/.codex/skills/`). On the next turn, invoke `$codex-cleaner`. Run cleanup from a different chat after archiving the chat you intend to delete. Cleanup starts when you invoke the skill; it does not run in the background when you click Archive or Delete in Codex.
+Alternatively, copy the complete `skills/codex-cleaner` directory from [windows-v0.2.1](https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner) into `$CODEX_HOME/skills/` (normally `~/.codex/skills/`). On the next turn, invoke `$codex-cleaner`. Run cleanup from a different chat after archiving the chat you intend to delete. Cleanup starts when you invoke the skill; it does not run in the background when you click Archive or Delete in Codex.
 
-For Mac, install the independently pinned [v0.2.1 skill](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner). Windows system recycling requires the bundled `windows_recycle.cs` resource and Windows PowerShell; copy the complete skill directory rather than only its Python entry point. For a separate Windows task root such as `E:\Codex`, pass `--codex-root 'E:\Codex'` before the subcommand; the default Documents root does not include it automatically.
+For Mac, install the [macos-v0.2.1 skill](https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner). Windows system recycling requires the bundled `windows_recycle.cs` resource and Windows PowerShell; copy the complete skill directory rather than only its Python entry point. For a separate Windows task root such as `E:\Codex`, pass `--codex-root 'E:\Codex'` before the subcommand; the default Documents root does not include it automatically.
 
 A read-only run on a synthetic profile returned the following rows (folder names abbreviated).
 

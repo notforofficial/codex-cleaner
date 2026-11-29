@@ -1,6 +1,6 @@
 {
   "name": "codex-cleaner",
-  "version": "0.2.2",
+  "version": "0.2.1",
   "description": "Review archived Codex conversations, identify orphan task folders and apply a verified cleanup plan.",
   "author": {
     "name": "Codex Cleaner Contributors"
