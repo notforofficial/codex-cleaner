@@ -21,13 +21,13 @@ if __package__:
     from .disposal import execute_actions, _identity
     from .path_safety import is_redirected, redirected_root, redirected_stat
     from .native_threads import native_plan, native_command, delete_native
-    from .workspaces import inventory
+    from .workspaces import directory_statistics, inventory, unmeasured
 else:
     from archives import default_codex_home, scan_archive_metadata
     from disposal import execute_actions, _identity
     from path_safety import is_redirected, redirected_root, redirected_stat
     from native_threads import native_plan, native_command, delete_native
-    from workspaces import inventory
+    from workspaces import directory_statistics, inventory, unmeasured
 
 
 @dataclass
@@ -43,6 +43,10 @@ class SessionRecord:
     project_file_count: int
     project_dir_count: int
     shared_project_count: int = 1
+    cwd_stats_status: str = "not_measured"
+    verified_task_dir: str | None = None
+    task_dir_note: str | None = None
+    statistics: dict | None = None
 
 
 def extract_user_text(item: dict) -> str:
@@ -205,34 +209,48 @@ def truncate(text: str, max_chars: int) -> str:
 
 
 def dir_stats(path: Path) -> tuple[int, int, int]:
-    if redirected_root(path) or not path.exists():
-        return 0, 0, 0
+    result = directory_statistics(path)
+    return result["bytes"] or 0, result["files"] or 0, result["dirs"] or 0
 
-    total_size = 0
-    file_count = 0
-    dir_count = 0
 
-    for root, dirs, files in os.walk(path, followlinks=False):
-        root_path = Path(root)
-        dirs[:] = [name for name in dirs if not is_redirected(root_path / name)]
-        dir_count += len(dirs)
-        for filename in files:
-            try:
-                info = (root_path / filename).lstat()
-                if not redirected_stat(info):
-                    total_size += info.st_size
-                    file_count += 1
-            except OSError:
-                pass
+def add_statistics(records, root=None, ownership=None):
+    measurements = {}
 
-    return total_size, file_count, dir_count
+    def measure(path):
+        if not path:
+            return unmeasured("No recorded directory.")
+        if path not in measurements:
+            measurements[path] = directory_statistics(Path(path), root)
+        return measurements[path]
+
+    for row in records:
+        # Legacy project_* fields describe the recorded cwd. Preserve their numeric types.
+        cwd_stats = measure(row.cwd)
+        row.cwd_stats_status = cwd_stats["status"]
+        row.project_size_bytes = cwd_stats["bytes"] or 0
+        row.project_file_count = cwd_stats["files"] or 0
+        row.project_dir_count = cwd_stats["dirs"] or 0
+        if ownership is not None:
+            target = ownership.output_for(row.session_id)
+            if target is None:
+                row.task_dir_note = "No unique in-scope task directory recorded for this conversation."
+            else:
+                try:
+                    ownership.check_workspace(target, {row.session_id})
+                except (OSError, ValueError) as error:
+                    row.task_dir_note = str(error)
+                else:
+                    row.verified_task_dir = str(target)
+        if row.verified_task_dir:
+            row.statistics = dict(path=row.verified_task_dir, source="verified_task_dir", **measure(row.verified_task_dir))
+        else:
+            row.statistics = dict(path=row.cwd or None, source="cwd", **cwd_stats)
 
 
 def read_records(archive_dir: Path, *, stats_root: Path | None = None, sizes: bool = False):
     items, warnings = scan_archive_metadata(archive_dir, extract_user_text)
     records = []
     counts = Counter()
-    stats = {}
     for item in items:
         meta = item["meta"]
         path = item["path"]
@@ -240,19 +258,19 @@ def read_records(archive_dir: Path, *, stats_root: Path | None = None, sizes: bo
         session_id = str(meta.get("id") or "")
         cwd_path = Path(cwd)
         valid = bool(cwd) and cwd_path.is_absolute()
-        exists = valid and cwd_path.is_dir()
-        # Size scans are optional: a cleanup preview never walks unrelated projects.
-        in_scope = stats_root is None or (valid and stats_root in cwd_path.parents)
-        if sizes and exists and in_scope and cwd_path not in stats:
-            stats[cwd_path] = dir_stats(cwd_path)
-        size, files, dirs = stats.get(cwd_path, (0, 0, 0))
+        try:
+            exists = valid and cwd_path.is_dir()
+        except OSError:
+            exists = False
         records.append(SessionRecord(path.name, str(path), session_id,
                                      make_title(meta, item["text"], cwd, session_id),
-                                     str(meta.get("timestamp") or ""), cwd, exists, size, files, dirs))
+                                     str(meta.get("timestamp") or ""), cwd, exists, 0, 0, 0))
         if valid:
             counts[os.path.normcase(os.path.normpath(cwd))] += 1
     for record in records:
         record.shared_project_count = counts.get(os.path.normcase(os.path.normpath(record.cwd)), 1)
+    if sizes:
+        add_statistics(records, stats_root)
     return records, warnings
 
 
@@ -265,8 +283,8 @@ def scan_sessions(archive_dir: Path) -> list[SessionRecord]:
 
 def human_size(num_bytes: int) -> str:
     size = float(num_bytes)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if size < 1024 or unit == "TiB":
             if unit == "B":
                 return f"{int(size)} {unit}"
             return f"{size:.1f} {unit}"
@@ -280,21 +298,17 @@ def print_table(records: Iterable[SessionRecord]) -> None:
         print("No archived Codex sessions found.")
         return
 
-    headers = ["#", "Title", "Session", "Exists", "Size", "Files", "Shared", "Workspace"]
+    headers = ["#", "Title", "Session", "Size", "Files", "Status", "Size of", "Shared cwd", "Recorded cwd", "Verified task"]
     table: list[list[str]] = []
     for index, record in enumerate(rows, start=1):
-        table.append(
-            [
-                str(index),
-                truncate(record.title, 42),
-                record.session_id[:8] if record.session_id else "(unknown)",
-                "yes" if record.project_exists else "no",
-                human_size(record.project_size_bytes),
-                str(record.project_file_count),
-                str(record.shared_project_count),
-                record.cwd or "(none)",
-            ]
-        )
+        stats = record.statistics or unmeasured("Statistics unavailable.")
+        table.append([
+            str(index), truncate(record.title, 42), record.session_id[:8] or "(unknown)",
+            human_size(stats["bytes"]) if stats["bytes"] is not None else "unknown",
+            str(stats["files"]) if stats["files"] is not None else "unknown",
+            stats["status"], stats.get("source", "cwd"), str(record.shared_project_count),
+            record.cwd or "(none)", record.verified_task_dir or "(unverified)",
+        ])
 
     widths = [len(header) for header in headers]
     for row in table:
@@ -512,7 +526,7 @@ def clean(args) -> int:
     archive_by_id = dict(plan["selected_archives"])
 
     def remove_thread(tid):
-        delete_native(plan["native_cli"], args.home_path, tid, scopes[tid], Path(archive_by_id[tid]))
+        return delete_native(plan["native_cli"], args.home_path, tid, scopes[tid], Path(archive_by_id[tid]))
     def before_file(kind, path):
         if kind == "project":
             _, notices, claims = archive_inputs(args.archive_path, args.root_path, optional_default=args.archive_dir is None)
@@ -526,7 +540,7 @@ def clean(args) -> int:
         journal = execute_actions(actions, permanent=args.permanent,
                                   trash_dir=absolute(args.trash_dir) if args.trash_dir else None,
                                   journal_dir=args.home_path / "codex-cleaner" / "journals",
-                                  thread_ids=list(scopes), delete_thread=remove_thread if scopes else None,
+                                  thread_ids=list(scopes), thread_scopes=scopes, delete_thread=remove_thread if scopes else None,
                                   expected_fingerprints=signatures, before_file=before_file)
     if args.json:
         print(json.dumps({"applied": True, "journal": str(journal)}, ensure_ascii=False))
@@ -577,8 +591,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "clean":
             return clean(args)
         records, warnings, claims = archive_inputs(args.archive_path, args.root_path,
-                                                  sizes=(args.command == "scan"), optional_default=args.archive_dir is None)
+                                                  optional_default=args.archive_dir is None)
         if args.command == "scan":
+            if records:
+                inv = inventory(args.home_path, args.root_path, claims)
+                inv.errors.extend(w for w in warnings if w.startswith("[incomplete]"))
+                warnings = list(dict.fromkeys(warnings + inv.errors))
+                add_statistics(records, args.root_path, inv)
             if args.json:
                 print(json.dumps([asdict(record) for record in records], indent=2, ensure_ascii=False))
             else:
@@ -592,7 +611,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"workspaces": results, "warnings": warnings}, indent=2, ensure_ascii=False))
             else:
                 for row in results:
-                    size = "unknown" if row["bytes"] is None else human_size(row["bytes"])
+                    stats = row["statistics"]
+                    size = "unknown" if stats["bytes"] is None else human_size(stats["bytes"])
+                    if stats["status"] == "partial":
+                        size = f">= {size} (partial)"
                     print(f'{row["status"]}  {size}  {row["path"]}  {row["reason"]}')
                 if not results:
                     print("No unmatched dated task directories found.")

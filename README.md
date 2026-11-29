@@ -2,7 +2,7 @@
 
 Find the local task folders left behind after a Codex conversation disappears. Preview the exact conversations and folders involved, then decide which to keep, move to Trash, or permanently delete. [中文使用说明](README.zh-CN.md)
 
-This is the Windows release line: package version **0.2.1**, with the release tag **`windows-v0.2.1`**. It uses the Windows Shell Recycle Bin for default file disposal and preserves explicit private recovery and permanent modes. The separate Mac release remains [v0.2.0](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0).
+This is the Windows release line: package version **0.2.2**, with the release tag **`windows-v0.2.2`**. It uses the Windows Shell Recycle Bin for default file disposal and preserves explicit private recovery and permanent modes. The separate Mac release remains [v0.2.1](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1).
 
 ## Install
 
@@ -14,7 +14,16 @@ $skill-installer install https://github.com/notforofficial/codex-cleaner/tree/wi
 
 Alternatively, copy the complete `skills/codex-cleaner` directory from this repository into `$CODEX_HOME/skills/` (normally `~/.codex/skills/`). On the next turn, invoke `$codex-cleaner`. Run cleanup from a different chat after archiving the chat you intend to delete. Cleanup starts when you invoke the skill; it does not run in the background when you click Archive or Delete in Codex.
 
-For Mac, install the independently pinned [v0.2.0 skill](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0/skills/codex-cleaner). Windows system recycling requires the bundled `windows_recycle.cs` resource and Windows PowerShell; copy the complete skill directory rather than only its Python entry point. For a separate Windows task root such as `E:\Codex`, pass `--codex-root 'E:\Codex'` before the subcommand; the default Documents root does not include it automatically.
+For Mac, install the independently pinned [v0.2.1 skill](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner). Windows system recycling requires the bundled `windows_recycle.cs` resource and Windows PowerShell; copy the complete skill directory rather than only its Python entry point. For a separate Windows task root such as `E:\Codex`, pass `--codex-root 'E:\Codex'` before the subcommand; the default Documents root does not include it automatically.
+
+A read-only run on a synthetic profile returned the following rows (folder names abbreviated).
+
+| Folder | Status | Files | Bytes |
+| --- | --- | ---: | ---: |
+| `draft-a` | `orphan` | 1 | 12 |
+| `draft-b` | `unknown` | 1 | 7 |
+
+The current profile still maps `draft-a` to a missing chat, so its whole folder can be previewed. Only a backup mentions `draft-b`. It stays visible for review. For previews or caches inside a single task, use your file-cleanup workflow.
 
 ## What to say to Codex
 
@@ -54,8 +63,10 @@ Windows recycling fails safely if the item cannot be recycled, the system propos
 
 `scan` reads local archived logs and reports the recorded working directory, a readable title and available size information. English and Chinese title searches are supported. `orphans` examines dated task directories directly under the configured workspace root. It compares recorded output ownership with local user conversations, archive and active rollouts, project registrations and available desktop records. It classifies unmatched directories as:
 
-- **Orphan.** A dedicated owner was recorded, and that conversation is absent from the local records checked.
+- **Orphan.** The current mapping records one dedicated owner, the ownership checks pass, and the conversation is absent from the local records checked.
 - **Unknown.** The available records do not establish exclusive ownership or are incomplete. The skill can report the directory and its size. Automatic folder cleanup is blocked.
+
+In `scan --json`, `cwd` is the original working directory. `verified_task_dir` is the dedicated directory that passed the ownership checks. The `statistics` object names the measured path and reports `measured`, `partial` (a lower bound), or `not_measured` (null counts). Legacy `project_size_bytes` still covers the original working directory. Use `cwd_stats_status` to interpret that field.
 
 Folder cleanup covers the **whole task directory**, including hidden files, empty directories, `work` and `outputs`. Current/shared workspaces, registered projects, linked task directories, the workspace root and date-level parent folders are protected. A chat’s original working directory alone does not authorize removing it.
 
@@ -94,6 +105,8 @@ python3 scripts/codex_cleaner.py clean --project "/absolute/path/from/orphans" -
 | `--json`, `--help` | Print structured output or see the subcommand’s options. |
 
 ### Journals and interrupted operations
+
+A native deletion journal records the root ID, the confirmed descendant IDs, and the result of checking the local thread index. Review any remaining IDs or an unreadable index before considering another action.
 
 An applied cleanup returns a journal path under `$CODEX_HOME/codex-cleaner/journals/`. Each entry identifies the file or thread, its disposition and progress. Windows recycling also records evidence identifying the Recycle Bin destination. Verify that evidence and the source path before reporting success; an absent source alone is insufficient. If the result is unknown, cancelled, failed or interrupted, inspect the journal, original path and Recycle Bin before taking another action. Do not automatically retry: earlier steps may already have completed.
 

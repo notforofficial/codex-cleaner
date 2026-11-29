@@ -1,4 +1,4 @@
 interface:
   display_name: "Codex Cleaner"
-  short_description: "Find leftover Codex task folders and preview local cleanup."
-  default_prompt: "Use $codex-cleaner to find task folders whose local chats are gone and show me their sizes."
+  short_description: "查找对话留下的整个任务目录，查看归档对话并预览清理。"
+  default_prompt: "用 $codex-cleaner 列出已删对话留下的整个任务文件夹和占用，先只查看。"

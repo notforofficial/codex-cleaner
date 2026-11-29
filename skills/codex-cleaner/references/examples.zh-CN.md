@@ -1,6 +1,10 @@
 # Codex Cleaner 使用示例
 
-本文对应 **Windows 发行线**，发行标签为 `windows-v0.2.1`。Windows 使用 [windows 分支技能入口](https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner)；macOS 使用独立固定的 [v0.2.0 技能入口](https://github.com/notforofficial/codex-cleaner/tree/v0.2.0/skills/codex-cleaner)。
+本文对应 **Windows 发行线**，发行标签为 `windows-v0.2.2`。Windows 使用 [windows 分支技能入口](https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner)；macOS 使用独立固定的 [v0.2.1 技能入口](https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner)。
+
+## 第一次只查看
+
+运行 `orphans --json`，看每一项的 `path`、`status` 和 `reason`。仅有历史映射的目录显示为 `unknown`。要预览可处理的整目录，复制 `orphan` 行的完整路径，再运行 `clean --project PATH --files-only --json`。预览不会移动文件。
 
 ## 七种可以直接对 Codex 说的话
 

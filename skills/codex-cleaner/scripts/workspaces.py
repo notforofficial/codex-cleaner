@@ -44,24 +44,65 @@ def _open_db(path: Path):
     return sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=2)
 
 
+def unmeasured(reason: str) -> dict:
+    return {"status": "not_measured", "bytes": None, "files": None, "dirs": None, "reason": reason}
+
+
+def directory_statistics(path: Path, root: Path | None = None) -> dict:
+    """Count logical bytes of regular files and links, without traversing redirections."""
+    if not path.is_absolute() or ".." in path.parts:
+        return unmeasured("No absolute directory path.")
+    if root is not None and root not in path.parents:
+        return unmeasured("Outside the configured task directories.")
+    total = files = dirs = 0
+    first_error = None
+    pending = [path]
+    try:
+        # An existing cwd can contain a redirected ancestor below the configured root.
+        parents = (root / part for part in path.relative_to(root).parents) if root is not None else ()
+        if redirected_root(path) or any(is_redirected(p) for p in parents):
+            return unmeasured("The directory or a parent is a link.")
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            return unmeasured("The path is not a directory.")
+    except OSError as error:
+        return unmeasured(str(error))
+
+    while pending:
+        current = pending.pop()
+        try:
+            if is_redirected(current):
+                raise OSError(f"Directory redirected during scan: {current}")
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if entry.name == ".DS_Store":
+                        continue
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except OSError as error:
+                        if first_error is None:
+                            first_error = str(error)
+                        continue
+                    if stat.S_ISREG(info.st_mode) or redirected_stat(info):
+                        files += 1
+                        total += info.st_size
+                    elif stat.S_ISDIR(info.st_mode):
+                        dirs += 1
+                        pending.append(Path(entry.path))
+        except OSError as error:
+            if current == path and not (files or dirs):
+                return unmeasured(str(error))
+            if first_error is None:
+                first_error = str(error)
+    return {"status": "partial" if first_error else "measured", "bytes": total,
+            "files": files, "dirs": dirs, "reason": first_error}
+
+
 def _stat_files(path: Path) -> tuple[int, int]:
-    if redirected_root(path):
-        raise OSError("Linked workspace cannot be inspected.")
-    total = count = 0
-    def raise_error(error):
-        raise error
-    for base, dirs, names in os.walk(path, followlinks=False, onerror=raise_error):
-        base_path = Path(base)
-        linked_dirs = [name for name in dirs if is_redirected(base_path / name)]
-        dirs[:] = [name for name in dirs if name not in linked_dirs]
-        for name in names + linked_dirs:
-            if name == ".DS_Store":
-                continue
-            st = (base_path / name).lstat()
-            if stat.S_ISREG(st.st_mode) or redirected_stat(st):
-                count += 1
-                total += st.st_size
-    return count, total
+    result = directory_statistics(path)
+    if result["status"] != "measured":
+        raise OSError(result["reason"])
+    return result["files"], result["bytes"]
 
 
 class Inventory:
@@ -70,6 +111,9 @@ class Inventory:
         self._root_key = _key(self.root)
         self._owners = defaultdict(set)
         self._outputs = defaultdict(set)
+        # Snapshots can explain a directory name. Only a current mapping can
+        # confirm it still belongs to the recorded thread.
+        self._current_ownership = set()
         self._claims = defaultdict(set)
         self._active = set()
         self._present = set()
@@ -131,9 +175,12 @@ class Inventory:
             raise ValueError("No recorded projectless output directory for this task.")
         if len(owners) != 1:
             raise ValueError("Multiple conversations own this workspace.")
+        owner = next(iter(owners))
+        if (owner, key) not in self._current_ownership:
+            raise ValueError("Only historical ownership is recorded for this directory; its current owner is unverified.")
         # A case-folded index is useful for finding conflicting references, but
         # two folded names can be different physical folders on case-sensitive APFS.
-        recorded = self._outputs[next(iter(owners))]
+        recorded = self._outputs[owner]
         try:
             same_owner_dir = all(
                 self._leaf(original) == key and os.path.samefile(original, path)
@@ -178,12 +225,13 @@ class Inventory:
                     status, reason = "orphan", "Recorded workspace owner is absent from local conversations."
                 except ValueError as error:
                     status, reason = "unknown", str(error)
-                try:
-                    files, size = _stat_files(path)
-                except OSError:
-                    files, size, status, reason = None, None, "unknown", "Cannot read the entire directory."
-                results.append(dict(path=str(path), status=status, ids=sorted(owners), files=files,
-                                    bytes=size, reason=reason))
+                stats = directory_statistics(path, self.root)
+                if stats["status"] != "measured":
+                    status, reason = "unknown", "Cannot read the entire directory."
+                results.append(dict(path=str(path), status=status, ids=sorted(owners),
+                                    files=stats["files"] if stats["status"] == "measured" else None,
+                                    bytes=stats["bytes"] if stats["status"] == "measured" else None,
+                                    reason=reason, statistics=dict(path=str(path), source="task_dir", **stats)))
         return results
 
     def _settings(self, key, value, historical=False):
@@ -201,6 +249,8 @@ class Inventory:
                 self._outputs[tid].add(path)
                 if key_path.is_relative_to(self._root_key):
                     self._owners[key_path].add(tid)
+                    if not historical:
+                        self._current_ownership.add((tid, key_path))
                     self._add_claim(tid, raw)
         elif not historical and ("thread-writable-roots" in parts or "thread-workspace-root-hints" in parts):
             if not isinstance(value, dict):

@@ -14,6 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 if __package__:
+    from .native_threads import NativeDeletionError
+else:
+    from native_threads import NativeDeletionError
+
+if __package__:
     from .path_safety import redirected_stat, require_unredirected_tree
 else:
     from path_safety import redirected_stat, require_unredirected_tree
@@ -110,6 +115,7 @@ def execute_actions(
     journal_dir: Path,
     thread_ids=(),
     delete_thread=None,
+    thread_scopes=None,
     expected_fingerprints: dict[Path, list[int]] | None = None,
     before_file=None,
 ) -> Path:
@@ -126,6 +132,8 @@ def execute_actions(
     valid_ids = all(isinstance(t, str) and t.strip() for t in thread_ids)
     if not valid_ids or len(set(thread_ids)) != len(thread_ids):
         raise ValueError("Native conversation IDs must be nonempty and unique")
+    if thread_scopes is not None and set(thread_scopes) != set(thread_ids):
+        raise ValueError("Native conversation scopes must match the selected roots")
     if not actions and not thread_ids:
         raise ValueError("No cleanup actions selected")
 
@@ -174,12 +182,12 @@ def execute_actions(
             "status": "pending",
         })
     for thread_id in thread_ids:
-        record["actions"].append({
-            "label": "thread",
-            "disposition": "native-permanent-delete",
-            "thread_id": thread_id,
-            "status": "pending",
-        })
+        item = {"label": "thread", "disposition": "native-permanent-delete",
+                "thread_id": thread_id, "status": "pending"}
+        if thread_scopes is not None:
+            item["descendant_ids"] = list(thread_scopes[thread_id])
+            item["postcondition"] = {"status": "not_checked"}
+        record["actions"].append(item)
 
     journal_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
     manifest = journal_dir / f"{batch}.json"
@@ -193,7 +201,15 @@ def execute_actions(
             _checkpoint(manifest, record)
             label = item["label"]
             if label == "thread":
-                delete_thread(item["thread_id"])
+                try:
+                    receipt = delete_thread(item["thread_id"])
+                except NativeDeletionError as exc:
+                    item.update(exc.receipt)
+                    raise
+                if thread_scopes is not None:
+                    if not isinstance(receipt, dict) or receipt.get("postcondition", {}).get("status") != "verified_absent":
+                        raise RuntimeError("Native deletion handler returned no verified index result")
+                    item.update(receipt)
             else:
                 source = Path(item["source"])
                 if before_file is not None:

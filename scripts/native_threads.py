@@ -12,13 +12,14 @@ from uuid import UUID
 
 from collections import defaultdict
 
+if __package__:
+    from .workspaces import state_path
+else:
+    from workspaces import state_path
+
 
 def native_plan(home: Path, selected: list[str], archives: dict[str, Path] | None = None) -> dict[str, list[str]]:
     """Return each selected root's persisted descendants, including attached side chats."""
-    if __package__:
-        from .workspaces import state_path
-    else:
-        from workspaces import state_path
     for tid in selected:
         if str(UUID(tid)) != tid:
             raise ValueError("Native deletion requires the full canonical thread UUID.")
@@ -89,11 +90,63 @@ def native_command() -> str:
     return cli
 
 
-def delete_native(cli: str, home: Path, tid: str, expected: list[str], archive: Path) -> None:
-    if native_plan(home, [tid], {tid: archive}).get(tid) != expected:
+class NativeDeletionError(RuntimeError):
+    """The CLI was attempted; preserve its outcome and the independent index check."""
+
+    def __init__(self, message, receipt):
+        super().__init__(message)
+        self.receipt = receipt
+
+
+def _index_identity(home: Path):
+    path = state_path(home).resolve(strict=True)
+    details = path.stat()
+    return path, {"name": path.name, "device": details.st_dev, "inode": details.st_ino}
+
+
+def verify_native_absence(home: Path, tid: str, descendants: list[str], *, expected_index=None) -> dict:
+    """Read only the confirmed IDs in the local index. Never invoke the deletion CLI."""
+    try:
+        index = _index_identity(home)
+        if expected_index is not None and index[1] != expected_index:
+            raise ValueError("The selected native index changed.")
+        ids = [tid, *descendants]
+        remaining = []
+        with closing(sqlite3.connect(index[0].as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            db.execute("BEGIN")
+            for start in range(0, len(ids), 400):
+                batch = ids[start:start + 400]
+                params = ",".join("?" for _ in batch)
+                remaining.extend(row[0] for row in db.execute(
+                    f"SELECT id FROM threads WHERE id IN ({params})", batch))
+        if _index_identity(home) != index:
+            raise ValueError("The selected native index changed during verification.")
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        return {"status": "unverifiable", "error": str(exc)}
+    return {"status": "still_present" if remaining else "verified_absent",
+            "remaining_ids": sorted(remaining)}
+
+
+def delete_native(cli: str, home: Path, tid: str, expected: list[str], archive: Path) -> dict:
+    index = _index_identity(home)
+    if native_plan(home, [tid], {tid: archive}).get(tid) != expected or _index_identity(home) != index:
         raise ValueError("The native thread scope changed after confirmation.")
     env = dict(os.environ, CODEX_HOME=str(home))
-    result = subprocess.run([cli, "delete", tid, "--force"], env=env, stdin=subprocess.DEVNULL,
-                            capture_output=True, text=True, timeout=120)
-    if result.returncode:
-        raise RuntimeError("Native Codex deletion failed: " + (result.stderr.strip() or str(result.returncode)))
+    cli_error = ""
+    try:
+        result = subprocess.run([cli, "delete", tid, "--force"], env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+        outcome = {"status": "exited", "returncode": result.returncode}
+        if result.returncode:
+            cli_error = f"Native Codex deletion returned {result.returncode}."
+    except (OSError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        outcome = {"status": type(exc).__name__, "returncode": None}
+        cli_error = f"Native Codex deletion did not finish normally ({type(exc).__name__})."
+    observed = verify_native_absence(home, tid, expected, expected_index=index[1])
+    receipt = {"cli": outcome, "index": index[1], "postcondition": observed}
+    if cli_error or observed["status"] != "verified_absent":
+        raise NativeDeletionError(
+            f"{cli_error} Local thread index: {observed['status']}. Inspect the journal before any further action.".strip(),
+            receipt,
+        )
+    return receipt
