@@ -4,25 +4,25 @@
 
 ## 按操作系统安装
 
-两个版本在 Codex 里都叫 `$codex-cleaner`。在要清理的电脑上，复制对应系统的那一句到 Codex。
+两个平台当前都是 0.2.1 版，安装后都叫 `$codex-cleaner`。发布标签的前缀对应操作系统。在要清理的电脑上，复制对应系统的那一句到 Codex。
 
-**macOS · v0.2.0**　使用原有 Mac 版，整个任务文件夹默认移到访达的废纸篓。[Mac 技能目录](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac 使用示例](skills/codex-cleaner/references/examples.zh-CN.md)
+**macOS 0.2.1**　默认将整个任务文件夹移到访达的废纸篓。[发布标签 `macos-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/macos-v0.2.1) · [Mac 使用示例](https://github.com/notforofficial/codex-cleaner/blob/macos-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner
 ```
 
-**Windows · v0.2.1**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。此流程已在一台 Windows 电脑的 C 盘和 E 盘分别实测，Windows 版回归测试 97 项通过。[Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
+**Windows 0.2.1**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。[发布标签 `windows-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.1) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner
 ```
 
 安装后，在下一轮对话里试一句：
 
 > 用 $codex-cleaner 找出原对话已不存在的任务文件夹，按占用空间从大到小列出来，只查看。
 
-也可以从对应平台的分支把整个 `skills/codex-cleaner` 目录复制到本机的 `$CODEX_HOME/skills/` 下。默认个人技能库为 Mac 的 `~/.codex/skills/` 或 Windows 的 `%USERPROFILE%\.codex\skills\`。
+也可以打开对应平台的正式标签，把整个 `skills/codex-cleaner` 目录复制到本机的 `$CODEX_HOME/skills/` 下。默认个人技能库为 Mac 的 `~/.codex/skills/` 或 Windows 的 `%USERPROFILE%\.codex\skills\`。
 
 运行随技能提供的脚本需要 Python 3.9 或更高版本。永久删除对话还需要本机可用的官方 `codex` 命令，且该版本须支持按 UUID 执行 `codex delete`。解读压缩日志时，工具会依次尝试 Python 的 Zstandard 解码库、`zstd` 命令或具备 Zstandard 支持的 Node.js。遇到影响目录归属判断的读取问题，扫描结果会说明原因。
 
@@ -73,7 +73,7 @@ Mac 版默认把文件夹整体移入系统废纸篓，可在访达中查看。�
 
 ## 用命令行预览与执行
 
-以下示例适用于 Mac，可在 `macos` 分支的仓库根目录或已安装的技能目录运行。Windows 的 PowerShell 命令及自定义盘符示例见 [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md)。
+以下示例适用于 Mac，可在已安装的技能目录或 `macos-v0.2.1` 标签的仓库根目录运行。Windows 的 PowerShell 命令及自定义盘符示例见 [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.zh-CN.md)。
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json
