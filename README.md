@@ -4,21 +4,21 @@ Find the local task folders left behind after a Codex conversation disappears. P
 
 ## Install the version for this computer
 
-Both versions appear as `$codex-cleaner`. Paste the command for your operating system into Codex.
+The macOS and Windows versions are released independently. Both appear as `$codex-cleaner`. Paste the command for your operating system into a Codex chat on the computer you want to use.
 
-**macOS · v0.2.0** keeps the original Mac implementation, which sends entire task folders to Finder Trash by default. [Mac skill](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac examples in Chinese](skills/codex-cleaner/references/examples.zh-CN.md)
-
-```text
-$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner
-```
-
-**Windows · v0.2.1** sends an entire task folder to the Windows Recycle Bin as a single entry. Right-click the entry and select **Restore** to return it to its original location. The Windows regression suite passed all 97 tests. End-to-end tests confirmed restoration on C: and E: on one Windows PC. [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows/README.md) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
+**macOS 0.2.1** moves whole task folders to Finder Trash by default. [Release tag `v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/v0.2.1) · [Mac examples in Chinese](https://github.com/notforofficial/codex-cleaner/blob/v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner
 ```
 
-For a manual installation, copy the complete `skills/codex-cleaner` directory from the matching branch into your personal `$CODEX_HOME/skills/` directory. On the next turn, invoke `$codex-cleaner`. Use a different chat to clean an archived chat. The skill runs when you invoke it in a chat.
+**Windows 0.2.2** sends an entire task folder to the Windows Recycle Bin as a single entry. Right-click the entry and select **Restore** to return it to its original location. [Release tag `windows-v0.2.2`](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.2) · [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.md) · [Windows examples in Chinese](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/skills/codex-cleaner/references/examples.zh-CN.md)
+
+```text
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.2/skills/codex-cleaner
+```
+
+For a manual installation, copy the complete `skills/codex-cleaner` directory from the tag for your operating system into your personal `$CODEX_HOME/skills/` directory. On the next turn, invoke `$codex-cleaner`. Use a different chat to clean an archived chat. The skill runs when you invoke it in a chat.
 
 ## What to say to Codex
 
@@ -65,7 +65,7 @@ The scanner supports plain `.jsonl` and Zstandard-compressed `.jsonl.zst`. For c
 
 ## Command-line use
 
-These macOS examples require Python 3.9 or newer. Run them from the repository root of the `macos` branch or from the installed skill directory. For Windows PowerShell, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows/README.md).
+These macOS examples require Python 3.9 or newer. Run them from the installed skill directory or the repository root at tag `v0.2.1`. For Windows PowerShell, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.md).
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json
