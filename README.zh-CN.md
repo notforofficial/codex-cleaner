@@ -4,7 +4,7 @@
 
 ## 按操作系统安装
 
-macOS 和 Windows 独立发版，安装后都叫 `$codex-cleaner`。在要清理的电脑上，复制对应系统的那一句到 Codex。
+两个平台当前都是 0.2.1 版，安装后都叫 `$codex-cleaner`。发布标签的前缀对应操作系统。在要清理的电脑上，复制对应系统的那一句到 Codex。
 
 **macOS 0.2.1**　默认将整个任务文件夹移到访达的废纸篓。[发布标签 `macos-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/macos-v0.2.1) · [Mac 使用示例](https://github.com/notforofficial/codex-cleaner/blob/macos-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
@@ -12,10 +12,10 @@ macOS 和 Windows 独立发版，安装后都叫 `$codex-cleaner`。在要清理
 用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner
 ```
 
-**Windows 0.2.2**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。[发布标签 `windows-v0.2.2`](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.2) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/skills/codex-cleaner/references/examples.zh-CN.md)
+**Windows 0.2.1**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。[发布标签 `windows-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.1) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.2/skills/codex-cleaner
+用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows-v0.2.1/skills/codex-cleaner
 ```
 
 安装后，在下一轮对话里试一句：
@@ -73,7 +73,7 @@ Mac 版默认把文件夹整体移入系统废纸篓，可在访达中查看。�
 
 ## 用命令行预览与执行
 
-以下示例适用于 Mac，可在已安装的技能目录或 `macos-v0.2.1` 标签的仓库根目录运行。Windows 的 PowerShell 命令及自定义盘符示例见 [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.zh-CN.md)。
+以下示例适用于 Mac，可在已安装的技能目录或 `macos-v0.2.1` 标签的仓库根目录运行。Windows 的 PowerShell 命令及自定义盘符示例见 [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.1/README.zh-CN.md)。
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json
