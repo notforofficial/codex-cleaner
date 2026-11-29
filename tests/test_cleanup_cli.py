@@ -163,6 +163,59 @@ class CleanupCliTests(unittest.TestCase):
         self.assertTrue(self.task.is_dir())
         self.assertFalse(self.journals.exists())
 
+    def test_history_cannot_authorize_a_recreated_directory(self):
+        self.task.rename(self.base / "original-directory")
+        self.task.mkdir()
+        fresh = self.task / "new-result.txt"
+        fresh.write_text("new contents", encoding="utf-8")
+        other = self.task.with_name("current-orphan")
+        other.mkdir()
+        self.map_owners({OTHER: str(other)})
+        for name in (".codex-global-state.json.bak", "..codex-global-state.json.tmp-1"):
+            with self.subTest(snapshot=name):
+                snapshot = self.home / name
+                snapshot.write_text(json.dumps({"thread-projectless-output-directories": {OWNER: str(self.task)}}))
+                rows = {row["path"]: row for row in self.cli("orphans")["workspaces"]}
+                self.assertEqual(rows[str(self.task)]["status"], "unknown")
+                self.assertEqual(rows[str(self.task)]["ids"], [OWNER])
+                self.assertIn("historical", rows[str(self.task)]["reason"])
+                self.assertEqual(rows[str(other)]["status"], "orphan")
+                self.assertIn("historical", self.cli("clean", "--project", str(self.task), ok=False))
+                self.assertTrue(self.cli("clean", "--project", str(other))["expect"])
+                snapshot.unlink()
+        self.assertEqual(fresh.read_text(encoding="utf-8"), "new contents")
+        self.assertFalse(self.journals.exists())
+
+    def test_confirmed_directory_loses_current_ownership_before_apply(self):
+        args = ["--project", str(self.task)]
+        token = self.cli("clean", *args)["expect"]
+        (self.home / ".codex-global-state.json").replace(self.home / ".codex-global-state.json.bak")
+        self.map_owners({})
+        self.assertIn("historical", self.cli("clean", *args, "--yes", "--expect", token, ok=False))
+        self.assertTrue((self.task / "outputs/result.txt").is_file())
+        self.assertFalse(self.journals.exists())
+        self.assertFalse(self.trash.exists())
+
+    def test_archived_selection_still_needs_current_directory_ownership(self):
+        transcript = self.archive(OWNER, self.task)
+        backup = self.home / ".codex-global-state.json.bak"
+        (self.home / ".codex-global-state.json").replace(backup)
+        self.map_owners({})
+        args = ["--session-ids", OWNER]
+        for flags in (["--files-only"], ["--target", "both"]):
+            self.assertIn("historical", self.cli("clean", *args, *flags, ok=False))
+        preview = self.cli("clean", *args, "--conversation-only")["plan"]
+        self.assertEqual([item["path"] for item in preview["items"]], [str(transcript)])
+        # A conflicting current owner must still block, but a matching current
+        # and historical mapping restores ordinary archived-folder selection.
+        self.map_owners({OTHER: str(self.task)})
+        self.assertIn("Multiple", self.cli("clean", *args, "--files-only", ok=False))
+        self.map_owners({OWNER: str(self.task)})
+        preview = self.cli("clean", *args, "--files-only")["plan"]
+        self.assertEqual([item["path"] for item in preview["items"]], [str(self.task)])
+        self.assertTrue(transcript.exists())
+        self.assertFalse(self.journals.exists())
+
     def test_absent_default_archive_allows_proven_orphan_but_bad_override_blocks(self):
         self.archives.rmdir()
         missing = self.base / "mistyped-archive-directory"

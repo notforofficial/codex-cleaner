@@ -1,6 +1,6 @@
 ---
 name: codex-cleaner
-description: Find local Codex task folders left by missing conversations, review archived chats, and clean selected task directories or conversation records with a verified preview. Use for local Codex workspace and archive cleanup.
+description: Find whole task folders left by missing local Codex chats, list archived conversations, and preview cleanup of a selected chat or its dedicated folder. 用于查找已删对话遗留的整个任务目录、列出归档对话和预览清理。单个任务内的预览图、缓存和临时文件交给文件清理流程。
 ---
 
 # Codex Cleaner
@@ -11,13 +11,13 @@ For sample Chinese requests, supported cleanup modes and their effects, see [使
 
 ## Find the requested items
 
-- For “find files left by deleted chats”, run `orphans --json`. Report `orphan` (a recorded owner is missing) separately from `unknown` (insufficient evidence). Show whole task folder paths, file counts and sizes. Report any diagnostics. A missing local record establishes only local absence. Treat searches and inspections as read-only.
-- For archived conversations run `scan --json`. The list includes full IDs and original working directories. A working directory or row number alone does not establish exclusive ownership. Show a numbered selection when helpful. Bind each number immediately to the full ID or exact orphan folder **from the list already shown**.
-- If the user has selected a conversation's **task folder**, use the whole dated task directory, including `work` and `outputs`. If the user selected individual files, this tool's scope is too broad. Clarify a materially ambiguous selection before moving anything. Unknown, active, shared and registered project directories are ineligible for automatic cleanup.
+- For “find files left by deleted chats”, run `orphans --json`. Report `orphan` (a recorded owner is missing) separately from `unknown` (insufficient evidence). Show whole task folder paths, file counts and sizes. Keep folders supported only by a backup visible as `unknown`. Explain why their current owner cannot be verified. Report any diagnostics. A missing local record establishes only local absence. Treat searches and inspections as read-only.
+- For archived conversations run `scan --json`. Show the original working directory, the verified task directory when available, and which path was measured. Distinguish an empty folder from an unavailable or partial count. A working directory or row number alone does not establish exclusive ownership. Show a numbered selection when helpful. Bind each number immediately to the full ID or exact orphan folder **from the list already shown**.
+- If the user has selected a conversation's **task folder**, use the whole dated task directory, including `work` and `outputs`. For preview images, caches or other files inside one task, use the available file-cleanup workflow. Clarify a materially ambiguous selection before moving anything. Unknown, active, shared and registered project directories are ineligible for automatic cleanup.
 
 ## Preview exactly what the user requested
 
-Run `clean … --json` with the matching selector and scope. Use `--session-ids ID [ID ...]` for archived records or `--projects ABS_PATH [ABS_PATH ...]` for verified orphans. A single `--project PATH` also works. Options are independent:
+Run `clean … --json` with the matching selector and scope. Use `--session-ids ID [ID ...]` for archived records or `--projects ABS_PATH [ABS_PATH ...]` for verified orphans. A single `--project PATH` also works. Specify the requested scope explicitly. Omitting it for an archived chat selects both the transcript and the task folder.
 
 | Request | Options after the selector |
 | --- | --- |
@@ -37,4 +37,4 @@ Show the exact paths, original chat IDs, whether files go to Trash or are perman
 
 Repeat the same command with its original selector, scope and directory options, adding `--yes --expect TOKEN` from that preview. Never substitute a fresh token after a mismatch; show the changed plan and obtain a new confirmation. If ownership or native deletion cannot be verified, report the reason. Deleting a chat by hand-editing a Codex database is outside this workflow.
 
-A successful command returns a journal path. Check the journal and the original paths when reporting the outcome. On partial failure, inspect the journal's completed, interrupted and pending actions before any retry. Already moved files have their recorded destination where the operating system provided one. On macOS they can also be located in Finder's Trash. Native chat deletions and permanent file deletions cannot be restored from this journal.
+A successful command returns a journal path. A macOS Trash action marked `unknown` may have moved the item. Inspect its recorded source identity, source state and any reported destination before considering another action. For native deletion, read the journal's root ID, descendant IDs and verification result before reporting completion. Report any IDs still present or an unreadable index. Inspect the current state before considering another action. On partial failure, inspect the journal's completed, interrupted and pending actions before any retry. Already moved files have their recorded destination where the operating system provided one. On macOS they can also be located in Finder's Trash. Native chat deletions and permanent file deletions cannot be restored from this journal.

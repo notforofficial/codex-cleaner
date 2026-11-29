@@ -1,6 +1,6 @@
 [project]
 name = "codex-cleaner"
-version = "0.2.0"
+version = "0.2.1"
 description = "Find orphan Codex task folders and preview cleanup of archived chats and files."
 readme = "README.md"
 requires-python = ">=3.9"

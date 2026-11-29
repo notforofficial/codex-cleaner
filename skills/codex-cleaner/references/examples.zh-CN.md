@@ -2,6 +2,10 @@
 
 在 Mac 的 Codex 中输入下面任一句。Windows 用户请使用 Windows 版的示例，其中包含系统回收站和自定义盘符的用法。[Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
 
+## 第一次只查看
+
+运行 `orphans --json`，看每一项的 `path`、`status` 和 `reason`。仅有历史映射的目录显示为 `unknown`。要预览可处理的整目录，复制 `orphan` 行的完整路径，再运行 `clean --project PATH --files-only --json`。预览不会移动文件。
+
 ## 七种可以直接对 Codex 说的话
 
 把「A」替换成归档对话的标题。编号指刚才显示的那份列表。

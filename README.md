@@ -6,19 +6,28 @@ Find the local task folders left behind after a Codex conversation disappears. P
 
 Both versions appear as `$codex-cleaner`. Paste the command for your operating system into Codex.
 
-**macOS · v0.2.0** keeps the original Mac implementation, which sends entire task folders to Finder Trash by default. [Mac skill](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac examples in Chinese](skills/codex-cleaner/references/examples.zh-CN.md)
+**macOS · v0.2.1** sends entire task folders to Finder Trash by default. [Mac skill](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac examples in Chinese](skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
 $skill-installer install https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner
 ```
 
-**Windows · v0.2.1** sends an entire task folder to the Windows Recycle Bin as a single entry. Right-click the entry and select **Restore** to return it to its original location. The Windows regression suite passed all 97 tests. End-to-end tests confirmed restoration on C: and E: on one Windows PC. [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows/README.md) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
+**Windows** sends an entire task folder to the Windows Recycle Bin as a single entry. Right-click the entry and select **Restore** to return it to its original location. The v0.2.1 release notes record the original C: and E: restore checks. [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows/README.md) · [Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
 $skill-installer install https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
 ```
 
 For a manual installation, copy the complete `skills/codex-cleaner` directory from the matching branch into your personal `$CODEX_HOME/skills/` directory. On the next turn, invoke `$codex-cleaner`. Use a different chat to clean an archived chat. The skill runs when you invoke it in a chat.
+
+A read-only run on a synthetic profile returned the following rows (folder names abbreviated).
+
+| Folder | Status | Files | Bytes |
+| --- | --- | ---: | ---: |
+| `draft-a` | `orphan` | 1 | 12 |
+| `draft-b` | `unknown` | 1 | 7 |
+
+The current profile still maps `draft-a` to a missing chat, so its whole folder can be previewed. Only a backup mentions `draft-b`. It stays visible for review. For previews or caches inside a single task, use your file-cleanup workflow.
 
 ## What to say to Codex
 
@@ -56,8 +65,10 @@ The Mac version sends files to the **system Trash** by default. Pass the global 
 
 `scan` reads local archived logs and reports the recorded working directory, a readable title and available size information. English and Chinese title searches are supported. `orphans` examines dated task directories directly under the configured workspace root. It compares recorded output ownership with local user conversations, archive and active rollouts, project registrations and available desktop records. It classifies unmatched directories as:
 
-- **Orphan.** A dedicated owner was recorded, and that conversation is absent from the local records checked.
+- **Orphan.** The current mapping records one dedicated owner, the ownership checks pass, and the conversation is absent from the local records checked.
 - **Unknown.** The available records do not establish exclusive ownership or are incomplete. The skill can report the directory and its size. Automatic folder cleanup is blocked.
+
+In `scan --json`, `cwd` is the original working directory. `verified_task_dir` is the dedicated directory that passed the ownership checks. The `statistics` object names the measured path and reports `measured`, `partial` (a lower bound), or `not_measured` (null counts). Legacy `project_size_bytes` still covers the original working directory. Use `cwd_stats_status` to interpret that field.
 
 Folder cleanup covers the **whole task directory**, including hidden files, empty directories, `work` and `outputs`. Current/shared workspaces, registered projects, linked task directories, the workspace root and date-level parent folders are protected. A chat’s original working directory alone does not authorize removing it.
 
@@ -96,6 +107,10 @@ python3 scripts/codex_cleaner.py clean --project "/absolute/path/from/orphans" -
 | `--json`, `--help` | Print structured output or see the subcommand’s options. |
 
 ### Journals and interrupted operations
+
+On macOS the journal records the Trash destination returned by the system. If the destination cannot be verified, inspect that entry and Finder Trash before retrying.
+
+A native deletion journal records the root ID, the confirmed descendant IDs, and the result of checking the local thread index. Review any remaining IDs or an unreadable index before considering another action.
 
 An applied cleanup returns a journal path under `$CODEX_HOME/codex-cleaner/journals/`. Each entry identifies the file or thread, its disposition, progress and, where available, its recovery destination. If an action fails, inspect the journal and both locations before retrying. Earlier steps may already have completed. Finder Trash and private recovery directories retain moved files until you remove them.
 
