@@ -6,10 +6,10 @@ Find the local task folders left behind after a Codex conversation disappears. P
 
 The macOS and Windows versions are released independently. Both appear as `$codex-cleaner`. Paste the command for your operating system into a Codex chat on the computer you want to use.
 
-**macOS 0.2.1** moves whole task folders to Finder Trash by default. [Release tag `v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/v0.2.1) · [Mac examples in Chinese](https://github.com/notforofficial/codex-cleaner/blob/v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
+**macOS 0.2.1** moves whole task folders to Finder Trash by default. [Release tag `macos-v0.2.1`](https://github.com/notforofficial/codex-cleaner/releases/tag/macos-v0.2.1) · [Mac examples in Chinese](https://github.com/notforofficial/codex-cleaner/blob/macos-v0.2.1/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
-$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/v0.2.1/skills/codex-cleaner
+$skill-installer install https://github.com/notforofficial/codex-cleaner/tree/macos-v0.2.1/skills/codex-cleaner
 ```
 
 **Windows 0.2.2** sends an entire task folder to the Windows Recycle Bin as a single entry. Right-click the entry and select **Restore** to return it to its original location. [Release tag `windows-v0.2.2`](https://github.com/notforofficial/codex-cleaner/releases/tag/windows-v0.2.2) · [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.md) · [Windows examples in Chinese](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/skills/codex-cleaner/references/examples.zh-CN.md)
@@ -65,7 +65,7 @@ The scanner supports plain `.jsonl` and Zstandard-compressed `.jsonl.zst`. For c
 
 ## Command-line use
 
-These macOS examples require Python 3.9 or newer. Run them from the installed skill directory or the repository root at tag `v0.2.1`. For Windows PowerShell, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.md).
+These macOS examples require Python 3.9 or newer. Run them from the installed skill directory or the repository root at tag `macos-v0.2.1`. For Windows PowerShell, see the [Windows README](https://github.com/notforofficial/codex-cleaner/blob/windows-v0.2.2/README.md).
 
 ```sh
 python3 scripts/codex_cleaner.py scan --json
