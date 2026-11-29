@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 · macOS
+
+- Keep backup-only task mappings in the inventory as unverified and reject file cleanup through either selector.
+- Separate the original working directory from the verified task folder and identify partial or unavailable counts.
+- Record the selected chat and its descendants before native deletion and check their presence in the local index afterward.
+
 ## Platform releases
 
 - **Windows 0.2.1** sends task folders to the Windows Recycle Bin by default. Shell Restore was verified on two local drives on one Windows PC. [Windows changes](https://github.com/notforofficial/codex-cleaner/blob/windows/CHANGELOG.md)

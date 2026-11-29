@@ -6,13 +6,13 @@
 
 两个版本在 Codex 里都叫 `$codex-cleaner`。在要清理的电脑上，复制对应系统的那一句到 Codex。
 
-**macOS · v0.2.0**　使用原有 Mac 版，整个任务文件夹默认移到访达的废纸篓。[Mac 技能目录](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac 使用示例](skills/codex-cleaner/references/examples.zh-CN.md)
+**macOS · v0.2.1**　默认将整个任务文件夹移到访达废纸篓。[Mac 技能目录](https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner) · [Mac 使用示例](skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
 用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/macos/skills/codex-cleaner
 ```
 
-**Windows · v0.2.1**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。此流程已在一台 Windows 电脑的 C 盘和 E 盘分别实测，Windows 版回归测试 97 项通过。[Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
+**Windows**　整个任务文件夹默认作为一个条目移到 Windows 系统回收站。在回收站右键该条目，选择“还原”即可放回原路径。Windows v0.2.1 的发行记录包含 C 盘和 E 盘的原位还原测试。[Windows 中文说明](https://github.com/notforofficial/codex-cleaner/blob/windows/README.zh-CN.md) · [Windows 使用示例](https://github.com/notforofficial/codex-cleaner/blob/windows/skills/codex-cleaner/references/examples.zh-CN.md)
 
 ```text
 用 $skill-installer 安装 https://github.com/notforofficial/codex-cleaner/tree/windows/skills/codex-cleaner
@@ -25,6 +25,15 @@
 也可以从对应平台的分支把整个 `skills/codex-cleaner` 目录复制到本机的 `$CODEX_HOME/skills/` 下。默认个人技能库为 Mac 的 `~/.codex/skills/` 或 Windows 的 `%USERPROFILE%\.codex\skills\`。
 
 运行随技能提供的脚本需要 Python 3.9 或更高版本。永久删除对话还需要本机可用的官方 `codex` 命令，且该版本须支持按 UUID 执行 `codex delete`。解读压缩日志时，工具会依次尝试 Python 的 Zstandard 解码库、`zstd` 命令或具备 Zstandard 支持的 Node.js。遇到影响目录归属判断的读取问题，扫描结果会说明原因。
+
+在合成资料上运行只读清单，得到下面两行（路径只显示目录名）。
+
+| 任务目录 | 状态 | 文件数 | 字节 |
+| --- | --- | ---: | ---: |
+| `draft-a` | `orphan` | 1 | 12 |
+| `draft-b` | `unknown` | 1 | 7 |
+
+`draft-a` 仍有当前目录映射，原对话已不在本机记录中，可以选择整个目录进入预览。`draft-b` 只在旧备份里出现，仍可查看大小，归属待核实。只想处理某个任务里的预览图或缓存时，请使用任务内文件清理流程。
 
 ## Mac 上可以直接对 Codex 说的话
 
@@ -44,13 +53,15 @@
 
 ## 怎样判断目录是否可以清理
 
-`scan` 从本地归档日志中读取标题、对话 ID 和当时的工作目录，支持普通 `.jsonl` 和压缩的 `.jsonl.zst`。中英文标题均可搜索。扫描表的 `Shared` 是归档记录共用同一工作目录的数量；执行清理时还会核对活跃对话和正式登记的项目。工作目录位于任务根目录以外时，扫描不会递归统计该目录的大小。
+`scan` 从本地归档日志中读取标题、对话 ID 和当时的工作目录，支持普通 `.jsonl` 和压缩的 `.jsonl.zst`。中英文标题均可搜索。扫描表的 `Shared cwd` 是归档记录共用同一工作目录的数量；执行清理时还会核对活跃对话和正式登记的项目。工作目录位于任务根目录以外时，扫描不会递归统计该目录的大小。
+
+查看 `scan --json` 的 `cwd`（原工作目录）、`verified_task_dir`（已核实的任务目录）和 `statistics.path`（实际统计路径）。有专属任务目录时优先显示其占用。`statistics.status` 为 `measured` 时，零字节表示已测得为空或文件长度为零。`partial` 表示已计入的下限，`not_measured` 的数量为 `null`。旧字段 `project_size_bytes` 仍对应原工作目录，请结合 `cwd_stats_status` 使用。
 
 `orphans` 从磁盘上的 `~/Documents/Codex/YYYY-MM-DD/任务目录` 出发，核对 Codex 保存的专用输出目录映射、活跃和归档记录、桌面索引与项目根目录。结果按证据分两类：
 
 | 状态 | 意义与可用操作 |
 | --- | --- |
-| `orphan` | 可以追溯到原对话，当前本机记录中已找不到该对话，且目录通过独占性检查。可以选择整个文件夹进入清理预览。 |
+| `orphan` | 当前映射仍指向这个目录，本机记录中已找不到原对话，且目录通过独占性检查。可以选择整个文件夹进入清理预览。 |
 | `unknown` | 记录缺失、目录存在冲突或证据不完整。可查看路径、原因和可统计的占用空间；工具会拒绝自动清理。 |
 
 目录的日期和名称本身不足以证明原对话已删除。活跃对话仍使用的目录、共享目录、已注册项目、Git 项目、符号链接、任务总目录和日期父目录都受保护。选中某个任务文件夹后，会处理它的整个目录树，包括隐藏文件、空目录、`outputs` 和 `work`。本机扫描不能验证云端或其他电脑的记录。
@@ -116,6 +127,8 @@ python3 scripts/codex_cleaner.py clean --session-ids FULL_SESSION_ID --target bo
 | `--trash-dir PATH` | 指定自定义回收目录，覆盖平台默认回收位置。永久删除操作仍按预览直接执行。 |
 
 ## 执行记录与中断恢复
+
+正式删除后，日志记录根对话、预览中列出的子对话和本机索引复核结果。如果索引里还有相应记录，或复核无法完成，查看日志里的详情后再决定下一步。
 
 每次执行都会在所选 Codex 数据目录的 `codex-cleaner/journals/` 下记录 JSON 日志。清理分多步时，先处理文件，再执行所选的原生对话删除。日志会逐项记录原路径、可取得的回收目的地、对话 ID 和执行状态。
 
